@@ -5293,6 +5293,117 @@ document.addEventListener("click", e => { const b = e.target.closest && e.target
   if(!rnFiltered().length){ toast("No notes match the filters"); return; }
   if(b.hasAttribute("data-rn-print")) rnPrint(); else offerFile(`research-notes-${todayISO()}.md`, rnMarkdown()); });
 { const st = document.createElement("style"); st.textContent = `.rnphotos{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.rnphotos img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line,#ddd)}.rnph{position:relative}.rnph .icon-btn{position:absolute;top:-6px;right:-6px;width:24px;height:24px;min-width:24px;padding:0;border-radius:50%;background:#fff}.rnphadd{align-self:center}.rnother .item{border-left:3px dashed var(--line,#ddd);padding-left:10px}`; document.head.appendChild(st); }
+/* ============ Research Compiler (29 Nov 2026): selected research notes arranged into a chapter outline,
+   a materials and techniques report, or an annotated bibliography. The notes are never copied or changed;
+   a compilation stores only its title, format, objective and the note IDs (synced meta kind "compile"). */
+const CP_FMT = {chapter:"Book chapter research outline", materials:"Materials and techniques report", biblio:"Annotated bibliography"};
+const CP_EVORDER = ["Primary source","Direct quotation","Secondary source","Artisan testimony","Practical experiment","Personal observation","Personal interpretation","Unverified hypothesis",""];
+const cpAll = () => [...S.meta.values()].filter(m=>m.kind==="compile" && !m.deleted).sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||""));
+const cpNotes = c => (c.ids||[]).map(id=>S.meta.get(metaKey("finding", id))).filter(m=>m && !m.deleted && (m.st||"")!=="Rejected");
+const cpEvRank = m => { const i = CP_EVORDER.indexOf(m.ev||""); return i<0 ? 99 : i; };
+const cpIsAI = m => (m.origin||"My own")==="AI-assisted";
+/* a citation line for a note's source */
+function cpCite(k){ if(!k) return "";
+  if(k.startsWith("ws:")){ const w = IX.wsById.get(k.slice(3)); if(!w) return "Workshop (record not found)"; const e = wsEff(w); return [e.teacher, `${e.title} (workshop${e.platform?`, ${e.platform}`:""})`, e.year||""].filter(Boolean).join(". "); }
+  if(k.startsWith("pt:")){ const p = S.paintings.get(k.slice(3)); return p ? `My painting ${p.id}, ${p.title}${p.completedDate?` (${p.completedDate.slice(0,4)})`:""}` : "Painting (not found)"; }
+  const r = lbRows().find(x=>x.k===k); if(!r) return "Source (not found)";
+  return [r.a || "[author not recorded]", r.y ? `(${r.y})` : "(year not recorded)", r.t+".", r.ty.replace(/^My /,""), r.url||""].filter(Boolean).join(" "); }
+/* sort notes into the format's sections */
+const CP_MAT = [["Surface and ground",/ground|surface|cloth|canvas|paper|wasli|size|sizing|gesso|plaster|lime|burnish|coat|primer|tamarind|chalk|layer/i],["Pigments and colours",/pigment|colou?r|ochre|geru|indigo|lamp ?black|soot|hingul|vermilion|orpiment|lapis|malachite|stone|mineral|dye/i],["Binders and gums",/binder|gum|glue|babool|kikar|resin|lac|oil|egg|sizing agent/i],["Tools and brushes",/brush|tool|pen|stylus|squirrel|stencil|burnisher|agate/i],["Technique and process",/technique|process|stroke|line|outline|shading|order|sequence|method|step|finish|varnish|drawing/i]];
+function cpSections(c){ const notes = cpNotes(c); const fmt = c.format||"chapter"; const nonAI = notes.filter(m=>!cpIsAI(m)), ai = notes.filter(cpIsAI);
+  const by = (l, f) => l.filter(f).sort((a,b)=>cpEvRank(a)-cpEvRank(b) || (a.title||"").localeCompare(b.title||""));
+  const S2 = [];
+  if(fmt==="chapter"){
+    S2.push(["Documented sources", "Primary sources, direct quotations and secondary sources.", by(nonAI, m=>["Primary source","Direct quotation","Secondary source"].includes(m.ev))]);
+    S2.push(["Artisan and teacher testimony", "What practitioners said or showed.", by(nonAI, m=>m.ev==="Artisan testimony")]);
+    S2.push(["My practice", "Practical experiments and personal observations.", by(nonAI, m=>["Practical experiment","Personal observation"].includes(m.ev))]);
+    S2.push(["My interpretations", "My own reading of the evidence, kept apart from the evidence itself.", by(nonAI, m=>m.ev==="Personal interpretation")]);
+    S2.push(["Unverified hypotheses", "Ideas to test. Not evidence.", by(nonAI, m=>m.ev==="Unverified hypothesis" || !m.ev)]);
+  } else if(fmt==="materials"){
+    const used = new Set();
+    for(const [h,re] of CP_MAT){ const l = by(nonAI, m=>!used.has(m.ref) && re.test([m.topic,m.keywords,m.title,m.text].join(" "))); l.forEach(m=>used.add(m.ref)); S2.push([h, "", l]); }
+    S2.push(["Other findings", "", by(nonAI, m=>!used.has(m.ref))]);
+  }
+  if(fmt!=="biblio" && ai.length) S2.push(["AI-assisted findings", "Found or extracted with AI help. Each needs your review before it counts as evidence, whatever its status.", by(ai, ()=>true)]);
+  return S2.filter(s=>s[2].length); }
+function cpBiblio(c){ const notes = cpNotes(c); const g = new Map(); for(const m of notes){ const k = m.parent||""; if(!g.has(k)) g.set(k, []); g.get(k).push(m); }
+  return [...g.entries()].sort((a,b)=>(!a[0])-(!b[0]) || cpCite(a[0]).localeCompare(cpCite(b[0]))).map(([k,l])=>({k, cite:k?cpCite(k):"Notes without a source", quick:k?(getMeta("lib",k).notes||""):"", notes:l.sort((a,b)=>(a.loc||"").localeCompare(b.loc||"", undefined, {numeric:true}))})); }
+function cpChecks(c){ const notes = cpNotes(c);
+  return {limits: notes.filter(m=>m.limits), check: notes.filter(m=>["Not checked","Needs verification","Awaiting review"].includes(m.st||"Not checked")), sources: [...new Set(notes.map(m=>m.parent).filter(Boolean))].map(cpCite).sort()}; }
+/* one renderer for the phone, the printout and the text file */
+function cpDoc(c, mode){ const md = mode==="md"; const e = md ? (x=>String(x??"")) : esc; const notes = cpNotes(c); const ch = cpChecks(c);
+  const H = (lv, t) => md ? `${"#".repeat(lv)} ${t}\n\n` : `<h${lv+1} class="cph">${e(t)}</h${lv+1}>`;
+  const P = t => md ? `${t}\n\n` : `<p>${e(t)}</p>`;
+  const tags = m => [m.ev||"Evidence not set", m.st||"Not checked", cpIsAI(m)?"AI-assisted":""].filter(Boolean);
+  const note = (m, withSrc=true) => { const src = withSrc && m.parent ? rnSrcTitle(m.parent) : withSrc ? "Standalone note" : ""; const where = [src, m.loc].filter(Boolean).join(", ");
+    return md ? `- **${m.title||"(untitled finding)"}** [${tags(m).join(" · ")}]${where?` — ${where}`:""}\n${m.text?`  ${m.text.replace(/\n/g,"\n  ")}\n`:""}`
+      : `<div class="cpn"><div class="cpt">${e(m.title||"(untitled finding)")}</div><div class="cptags">${tags(m).map(t=>`<span class="pill${t==="AI-assisted"?" rnai":""}">${e(t)}</span>`).join("")}</div>${where?`<div class="cpw">${e(where)}</div>`:""}${m.text?`<div class="cpx">${e(m.text)}</div>`:""}</div>`; };
+  let out = H(1, c.title||CP_FMT[c.format]||"Compilation");
+  out += md ? `${CP_FMT[c.format]} · ${notes.length} notes · ${fmtDate(todayISO())}\n\n` : `<div class="cpmeta">${e(CP_FMT[c.format])} · ${notes.length} ${notes.length===1?"note":"notes"} · ${e(fmtDate(todayISO()))}</div>`;
+  if(c.objective) out += H(2,"Objective") + P(c.objective);
+  if(c.format==="biblio"){ for(const b of cpBiblio(c)){ out += md ? `### ${b.cite}\n\n` : `<div class="cpbib"><div class="cpcite">${e(b.cite)}</div>`;
+      if(b.quick) out += md ? `*My quick note:* ${b.quick}\n\n` : `<div class="cpw">My quick note: ${e(b.quick)}</div>`;
+      out += b.notes.map(m=>note(m,false)).join(md?"":"") + (md ? "\n" : "</div>"); } }
+  else for(const [h, intro, l] of cpSections(c)){ out += H(2, h) + (intro ? (md ? `*${intro}*\n\n` : `<div class="cpintro">${e(intro)}</div>`) : "") + l.map(m=>note(m)).join("") + (md?"\n":""); }
+  if(ch.limits.length) out += H(2,"Contradictions and limitations") + ch.limits.map(m=>md ? `- **${m.title}:** ${m.limits}\n` : `<div class="cpn"><div class="cpt">${e(m.title)}</div><div class="cpx">${e(m.limits)}</div></div>`).join("") + (md?"\n":"");
+  if(ch.check.length) out += H(2,"Still to check") + (md ? "" : `<div class="cpintro">Notes not yet verified. Check these before you rely on them.</div>`) + ch.check.map(m=>md ? `- ${m.title} (${m.st||"Not checked"})\n` : `<div class="cpw">• ${e(m.title)} <span class="muted">(${e(m.st||"Not checked")})</span></div>`).join("") + (md?"\n":"");
+  if(c.format!=="biblio" && ch.sources.length) out += H(2,"Sources") + ch.sources.map(s=>md ? `- ${s}\n` : `<div class="cpw cpsrc">${e(s)}</div>`).join("");
+  return out; }
+/* screens */
+function cpListView(){ const l = cpAll();
+  return `<div class="small muted">Pick research notes and Studio arranges them by evidence, with sources. Your notes are never changed.</div>
+    <div class="list">${l.map(c=>`<div class="item click" data-cp-open="${attr(c.ref)}" style="display:block"><div class="t">📑 ${esc(c.title||"Untitled compilation")}</div><div class="small muted">${esc(CP_FMT[c.format]||"")} · ${cpNotes(c).length} notes · changed ${esc(fmtDate((c.updatedAt||"").slice(0,10)))}</div></div>`).join("") || `<div class="empty">No compilations yet. Tap <b>＋ New compilation</b>.</div>`}</div>`; }
+function cpOpenView(id){ const c = getMeta("compile", id);
+  return `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-cp-back>‹ All compilations</button><button class="btn sm" data-cp-edit="${attr(id)}">✎ Edit</button><button class="btn sm" data-cp-print="${attr(id)}">🖨 Print or save as PDF</button><button class="btn sm" data-cp-md="${attr(id)}">⬇ Text file</button></div>
+    <section class="panel"><div class="bd cpdoc">${cpNotes(c).length ? cpDoc(c) : `<div class="empty">This compilation has no notes. Tap ✎ Edit to pick some.</div>`}</div></section>`; }
+function cpEdit(id){ const c = id ? getMeta("compile", id) : {format:"chapter", ids:[], ft:lbFocus()||""}; const all = rnAll().filter(m=>(m.st||"")!=="Rejected");
+  const trs = lbTradList().filter(t=>all.some(m=>(m.trads||[]).includes(t))); const sel = new Set(c.ids||[]);
+  const row = m => `<label class="item cppick" data-trads="${attr((m.trads||[]).join("|"))}" data-pj="${attr((m.pj||[]).join(""))}" style="gap:10px;align-items:flex-start"><input type="checkbox" data-cp-id="${attr(m.ref)}"${sel.has(m.ref)?" checked":""} style="width:22px;height:22px;margin-top:2px"><div class="grow" style="min-width:0"><div class="t">${esc(m.title||"(untitled)")}</div><div class="small muted">${esc(m.ev||"Evidence not set")} · ${esc(m.st||"Not checked")}${cpIsAI(m)?" · AI-assisted":""} · ${esc(rnSrcTitle(m.parent)||"Standalone")}</div></div></label>`;
+  openSheet(id ? "Edit compilation" : "New compilation", `<div class="stack-s">
+    <label><span class="small muted">Title</span><input class="in" id="cp-title" value="${attr(c.title||"")}" placeholder="e.g. Cheriyal: the cloth ground"${id?"":" autofocus"}></label>
+    <label><span class="small muted">Format</span><select class="in" id="cp-fmt">${Object.entries(CP_FMT).map(([k,l])=>`<option value="${k}"${c.format===k?" selected":""}>${l}</option>`).join("")}</select></label>
+    <label><span class="small muted">Objective (optional)</span><textarea class="in" id="cp-obj" rows="2" placeholder="What this compilation is for">${esc(c.objective||"")}</textarea></label>
+    <div><b class="small">Pick notes</b> <span class="small muted" id="cp-count"></span></div>
+    <div class="lbfilters" style="grid-template-columns:1fr 1fr"><select class="in" id="cp-ft"><option value="">All traditions</option>${trs.map(t=>`<option${t===c.ft?" selected":""}>${esc(t)}</option>`).join("")}</select>
+      <select class="in" id="cp-fp"><option value="">All projects</option>${Object.entries(RN_PJ).map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}</select></div>
+    <div class="row" style="gap:6px"><button class="btn sm" data-cp-all="1">Tick all showing</button><button class="btn sm" data-cp-all="0">Untick all showing</button></div>
+    <div class="list cplist">${all.length ? all.sort((a,b)=>(a.title||"").localeCompare(b.title||"")).map(row).join("") : `<div class="empty">No research notes yet. Add some in Library › Research notes first.</div>`}</div>
+    <div class="row"><button class="btn primary" data-sh="save">Save</button>${id?`<button class="btn" data-sh="del">Remove compilation</button>`:""}</div></div>`,
+  { save: () => { const ids = [...document.querySelectorAll("#overlay [data-cp-id]:checked")].map(x=>x.dataset.cpId); const t = v("cp-title");
+      if(!t){ toast("Give the compilation a title"); return; } if(!ids.length){ toast("Tick at least one note"); return; }
+      const nid = id || ("C"+Date.now().toString(36)); saveMeta("compile", nid, {title:t, format:v("cp-fmt"), objective:v("cp-obj"), ids, ft:v("cp-ft"), ...(id?{}:{created:nowISO()})});
+      closeOverlay(true); S.ui.cpOpen = nid; render(); toast(id?"Compilation saved":"Compilation made"); },
+    del: () => { saveMeta("compile", id, {deleted:true}); closeOverlay(true); S.ui.cpOpen = ""; render(); toast("Compilation removed. Your notes are unchanged."); } });
+  cpFilterPick(); }
+function cpFilterPick(){ const t = v("cp-ft"), p = v("cp-fp"); let shown = 0;
+  document.querySelectorAll("#overlay .cppick").forEach(el=>{ const ok = (!t || el.dataset.trads.split("|").includes(t)) && (!p || el.dataset.pj.includes(p)); el.style.display = ok ? "" : "none"; if(ok) shown++; });
+  const n = document.querySelectorAll("#overlay [data-cp-id]:checked").length; const c = document.getElementById("cp-count"); if(c) c.textContent = `· ${n} ticked · ${shown} showing`; }
+function cpPrint(id){ const c = getMeta("compile", id); const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(c.title||"Compilation")}</title><style>
+  @page{margin:18mm}body{font:12pt/1.55 Georgia,"Times New Roman",serif;color:#1d1d1d;max-width:720px;margin:0 auto;padding:16px}
+  h2.cph{font-size:20pt;margin:0 0 4px}h3.cph{font-size:15pt;margin:22px 0 6px;break-after:avoid;page-break-after:avoid;border-bottom:1px solid #bbb;padding-bottom:3px}
+  .cpmeta{color:#555;font-size:11pt;margin-bottom:12px}.cpintro{font-style:italic;color:#444;margin-bottom:6px}.cpn{break-inside:avoid;page-break-inside:avoid;margin:10px 0}.cpt{font-weight:bold}
+  .cptags .pill{display:inline-block;border:1px solid #999;border-radius:10px;padding:0 7px;font-size:10pt;margin-right:4px}.cpw{color:#444}.cpx{white-space:pre-wrap;margin-top:3px}
+  .cpbib{break-inside:avoid;page-break-inside:avoid;margin:14px 0}.cpcite{font-weight:bold;padding-left:2em;text-indent:-2em}.cpbib .cpn{margin-left:1.5em}.cpsrc{padding-left:2em;text-indent:-2em}</style></head><body>${cpDoc(c)}</body></html>`;
+  const w = window.open("", "_blank"); if(w){ w.document.open(); w.document.write(html); w.document.close(); setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} }, 400); return; }
+  const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.appendChild(f);
+  f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close(); setTimeout(()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ toast("Printing isn't available here"); } setTimeout(()=>f.remove(), 60000); }, 400); }
+/* the Library switch gets a third button */
+{ const _lv2 = VIEWS.lib; VIEWS.lib = function(){ let h = _lv2(); if(!/class="chips lbmode"/.test(h)) return h; const n = cpAll().length;
+  h = h.replace(/(🔬 Research notes[^<]*<\/button>)/, `$1<button class="chip" data-rn-mode="2" aria-pressed="${S.ui.rnMode==="2"}">📑 Compiler${n?` (${n})`:""}</button>`);
+  if(S.ui.rnMode!=="2") return h.replace(`data-rn-mode="1" aria-pressed="true"`, `data-rn-mode="1" aria-pressed="${S.ui.rnMode==="1"}"`);
+  const sw = (h.match(/<div class="chips lbmode">[\s\S]*?<\/div>/)||[""])[0].replace(`data-rn-mode="1" aria-pressed="true"`, `data-rn-mode="1" aria-pressed="false"`);
+  return `<div class="stack"><div class="row between"><h2>Library</h2>${S.ui.cpOpen?"":`<button class="btn sm" data-cp-new>＋ New compilation</button>`}</div>${sw}${S.ui.cpOpen && getMeta("compile", S.ui.cpOpen).title ? cpOpenView(S.ui.cpOpen) : cpListView()}</div>`; }; }
+document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-cp-new],[data-cp-open],[data-cp-back],[data-cp-edit],[data-cp-print],[data-cp-md],[data-cp-all]"); if(!t) return; e.preventDefault();
+  if(t.hasAttribute("data-cp-all")){ const on = t.dataset.cpAll==="1"; document.querySelectorAll("#overlay .cppick").forEach(el=>{ if(el.style.display!=="none") el.querySelector("input").checked = on; }); cpFilterPick(); return; }
+  if(t.hasAttribute("data-cp-new")) return cpEdit("");
+  if(t.hasAttribute("data-cp-open")){ S.ui.cpOpen = t.dataset.cpOpen; render(); window.scrollTo(0,0); return; }
+  if(t.hasAttribute("data-cp-back")){ S.ui.cpOpen = ""; render(); return; }
+  if(t.hasAttribute("data-cp-edit")) return cpEdit(t.dataset.cpEdit);
+  if(t.hasAttribute("data-cp-print")) return cpPrint(t.dataset.cpPrint);
+  const c = getMeta("compile", t.dataset.cpMd); offerFile(`${(c.title||"compilation").replace(/[^\wऀ-ॿ]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"compilation"}-${todayISO()}.md`, cpDoc(c, "md")); });
+document.addEventListener("change", e => { const t = e.target; if(t && (t.id==="cp-ft" || t.id==="cp-fp" || (t.dataset && t.dataset.cpId))) cpFilterPick(); });
+document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-rn-mode]"); if(t) S.ui.cpOpen = ""; }, true);
+{ const st = document.createElement("style"); st.textContent = `.cpdoc h2.cph{font-size:1.25rem;margin:0 0 2px}.cpdoc h3.cph{font-size:1.05rem;margin:18px 0 4px;padding-bottom:3px;border-bottom:1px solid var(--line,#ddd)}.cpmeta{color:var(--muted,#777);font-size:.85rem;margin-bottom:6px}.cpintro{font-style:italic;color:var(--muted,#777);font-size:.88rem;margin-bottom:4px}.cpn{margin:10px 0;padding-left:10px;border-left:3px solid var(--line,#ddd)}.cpt{font-weight:600}.cptags{display:flex;flex-wrap:wrap;gap:4px;margin:3px 0}.cptags .pill{font-size:.72rem;padding:1px 8px}.cpw{font-size:.88rem;color:var(--ink-2,#444)}.cpx{white-space:pre-wrap;font-size:.92rem;margin-top:3px}.cpbib{margin:14px 0}.cpcite{font-weight:600}.cpbib .cpn{margin-left:6px}.cplist{max-height:46vh;overflow:auto}.chips.lbmode{flex-wrap:wrap;overflow:visible}.cpcite,.cpw,.cpsrc{overflow-wrap:anywhere}.cpdoc p{margin:0 0 6px}`; document.head.appendChild(st); }
 { const st = document.createElement("style"); st.textContent = `.lbrow{align-items:flex-start;gap:10px}.lbtick{width:28px;height:28px;min-width:28px;border:2px solid var(--line,#ccc);border-radius:7px;font-weight:700;color:#fff!important;margin-top:2px}.chips.lbwrap{flex-wrap:wrap;overflow:visible}.lbtick[aria-pressed=true]{background:var(--accent,#2C6E6A);border-color:var(--accent,#2C6E6A)}.lbdone .t{color:var(--muted,#777)}.lbtrs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.lbtr{font-size:.72rem;padding:1px 8px}.lbtr.active{background:#F3E3C3;color:#7A4E00}.lbnote{margin-top:4px;color:var(--ink-2,#444);font-style:italic}.lbmine{margin-top:4px;color:var(--accent,#2C6E6A)}.lbfocus{background:#FBF1DC;border-radius:10px;padding:8px 12px;font-size:.92rem}.lbfilters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.lbfilters .in{min-width:0;padding-left:8px;padding-right:4px;font-size:.85rem}@media(max-width:420px){.lbfilters{grid-template-columns:1fr 1fr}.lbfilters select:first-child{grid-column:1/-1}}`; document.head.appendChild(st); }
 
 /* workshop sheet: books on the same art form */
