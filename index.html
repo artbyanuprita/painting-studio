@@ -5029,7 +5029,7 @@ VIEWS.lib = function(){
   if(BK.state==="idle") bkLoad(); if(LB.state==="idle") lbLoad();
   if(LB.state==="loading" || BK.state==="loading") return `<div class="stack"><div><h2>Library</h2></div><div class="empty">Loading your library…</div></div>`;
   const U = S.ui; const rows = lbRows(); const foc = lbFocus(); const nM = rows.filter(r=>r.src==="mine").length, nA = rows.filter(r=>r.src==="arch").length;
-  const trs = (LB.order.length?LB.order:LB_TR.map(x=>x[0])).filter(t=>rows.some(r=>r.st.includes(t)));
+  const trs = lbTradList().filter(t=>rows.some(r=>r.st.includes(t)));
   const tys = [...new Set(rows.filter(r=>!U.lbSrc||r.src===U.lbSrc).map(r=>r.ty))]; const acs = [...new Set(rows.filter(r=>!U.lbSrc||r.src===U.lbSrc).map(r=>r.ac))];
   const sel = (k,lab,opts) => `<select class="in" data-lb-sel="${k}" aria-label="${attr(lab)}"><option value="">${esc(lab)}</option>${opts.map(([v,l])=>`<option value="${attr(v)}"${U[k]===v?" selected":""}>${esc(l)}</option>`).join("")}</select>`;
   const chip = (k,v,l) => `<button class="chip" data-lb-chip="${k}" data-v="${attr(v)}" aria-pressed="${(U[k]||"")===v}">${l}</button>`;
@@ -5043,7 +5043,7 @@ VIEWS.lib = function(){
     ${U.lbSrc==="mine"?`<div class="chips lbwrap">${chip("lbM","My eBook","📖 eBooks")}${chip("lbM","My printed book","📕 Printed")}${chip("lbM","read","⭐ Reading list ("+READ.ids().length+")")}</div>${sel("lbC","All shelves",[...new Set(BK.books.filter(b=>!U.lbM||U.lbM==="read"||(U.lbM==="My printed book")===!!b.p).map(b=>b.c))].sort().map(c=>[c,c]))}`:""}
     <section class="panel"><div class="bd" id="lblist">${lbList()}</div></section>${lbExtras()}</div>`;
 };
-function lbEdit(k){ const r = lbRows().find(x=>x.k===k); if(!r) return; const m = getMeta("lib", k); const all = LB.order.length?LB.order:LB_TR.map(x=>x[0]);
+function lbEdit(k){ const r = lbRows().find(x=>x.k===k); if(!r) return; const m = getMeta("lib", k); const all = lbTradList();
   const cur = m.trads || r.st;
   openSheet(r.t, `<div class="stack-s">${r.n?`<div class="small muted">${esc(r.n)}</div>`:""}
     <label class="row" style="gap:8px"><input type="checkbox" id="lb-done"${m.done?" checked":""}> Studied</label>
@@ -5056,7 +5056,7 @@ function lbEdit(k){ const r = lbRows().find(x=>x.k===k); if(!r) return; const m 
       const p = {done:v("lb-done"), date:v("lb-date"), notes:v("lb-notes")}; if(r.src==="mine" && !r.add) p.trads = tr;
       saveMeta("lib", k, p); if(r.add) saveMeta("libitem", r.add, {st:tr}); closeOverlay(true); render(); toast("Saved"); },
     del: () => { saveMeta("libitem", r.add, {deleted:true}); closeOverlay(true); render(); toast("Removed"); } }); }
-function lbAdd(){ const all = LB.order.length?LB.order:LB_TR.map(x=>x[0]);
+function lbAdd(){ const all = lbTradList();
   openSheet("Add to your library", `<div class="stack-s"><label><span class="small muted">Title</span><input class="in" id="la-t" autofocus></label>
     <label><span class="small muted">Link (archive.org, Drive, YouTube…)</span><input class="in" id="la-u" type="url" placeholder="https://"></label>
     <label><span class="small muted">Author or maker</span><input class="in" id="la-a"></label>
@@ -5082,7 +5082,9 @@ document.addEventListener("input", e => { const t = e.target; if(!t.matches || !
 { const g = NAV.find(g=>g[0]==="myBooksG"); if(g){ g[1] = "Library"; g[2] = ["lib"]; } SUBLABEL.lib = "Library"; }
 VIEWS.mybooks = () => { S.ui.tab = "lib"; return VIEWS.lib(); };
 /* Book chapters: every Library item of the chapter's art form that she has ticked as studied (29 Nov 2026) */
-function chSources(ch){ if(LB.state==="idle") lbLoad(); if(BK.state==="idle") bkLoad(); const tr = lbGuess(ch)[0] || "";
+/* the archive's traditions, plus any book chapter that none of them covers (Santhal, Godna, Batik…) */
+function lbTradList(){ const base = LB.order.length?LB.order:LB_TR.map(x=>x[0]); return base.concat(bookChapters().filter(c=>!lbGuess(c).length && !base.includes(c))); }
+function chSources(ch){ if(LB.state==="idle") lbLoad(); if(BK.state==="idle") bkLoad(); const tr = lbGuess(ch)[0] || ch;
   const list = tr ? lbRows().filter(r=>r.st.includes(tr) && getMeta("lib",r.k).done).sort((a,b)=>(getMeta("lib",b.k).date||"").localeCompare(getMeta("lib",a.k).date||"")) : [];
   return {tr, list}; }
 function chSourcesHtml(src){ if(!src.tr) return "";
