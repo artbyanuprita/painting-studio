@@ -5004,6 +5004,8 @@ function lbRows(){
   for(const m of S.meta.values()) if(m.kind==="libitem" && m.t && !m.deleted){ const ia = /archive\.org/.test(m.url||""); rows.push({k:"add:"+m.ref, add:m.ref, src:ia?"arch":"mine", t:m.t, a:m.a||"", y:"", ty:m.ty||"My addition", ac:m.ac||(ia?"Free":"Link"), st:m.st||[], p:m.p||"", s:false, n:m.n||"", url:m.url||""}); }
   return rows;
 }
+/* lbRows is called many times in one screen; build it once per screen (cleared right after) */
+{ const _lr0 = lbRows; lbRows = function(){ if(lbRows._c) return lbRows._c; const r = _lr0(); lbRows._c = r; queueMicrotask(()=>{ lbRows._c = null; }); return r; }; }
 function lbFiltered(){ const U = S.ui; const q = (U.lbQ||"").toLowerCase().trim(); const foc = lbFocus();
   const l = lbRows().filter(r=>(!U.lbSrc || r.src===U.lbSrc) && (!U.lbT || r.st.includes(U.lbT)) && (!U.lbP || (r.p||"").includes(U.lbP)) && (!U.lbTy || r.ty===U.lbTy) && (!U.lbA || r.ac===U.lbA)
     && (!U.lbM || (U.lbM==="read" ? r.book && READ.has(r.book.id) : r.ty===U.lbM)) && (!U.lbC || r.c===U.lbC) && (!U.lbStar || r.s) && (!U.lbTodo || !getMeta("lib",r.k).done) && (!q || (r.t+" "+r.a+" "+r.n+" "+r.st.join(" ")).toLowerCase().includes(q)));
