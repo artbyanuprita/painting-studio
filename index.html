@@ -4867,6 +4867,7 @@ function bkDetail(r){
     ${chCard(r.ch)}
     ${r.ps.length ? `<div class="list">${r.ps.map(pl).join("")}</div>` : ""}
     <div>${sel(`data-book-add="${attr(r.ch)}" aria-label="Add a painting to ${attr(r.ch)}" style="max-width:360px"`, [["","+ Add a painting to this chapter"], ...opts.map(p=>[p.id, `${p.id} · ${p.title}`])], "")}</div>
+    ${chSourcesHtml(chSources(r.ch))}
     ${S.ui.bkRen ? `<div class="row" style="gap:6px;flex-wrap:wrap"><input class="in grow" data-bk-ren-in value="${attr(r.ch)}" aria-label="New chapter name" style="max-width:320px"><button class="btn sm primary" data-bk-ren-go="${attr(r.ch)}">Save name</button><button class="btn sm ghost" data-bk-ren-x>Cancel</button></div><div class="tiny muted">The journal answers and tagged paintings move to the new name.</div>`
       : `<div class="row" style="gap:6px"><button class="btn sm ghost" data-bk-ren>${ICON.edit} Rename chapter</button><button class="btn sm ghost" data-bk-sel="">Close</button></div>`}
   </div></section>`; }
@@ -4989,7 +4990,7 @@ async function lbLoad(){ if(LB.state!=="idle") return; LB.state = "loading"; con
 const LB_TR = [["Kalighat",/kalighat/i],["Bengal Pat",/bengal|patua|\bpatachitra.*bengal|medinipur/i],["Talapatra",/palm[- ]?leaf|talapatra/i],["Pattachitra",/pat+a ?chitra|raghurajpur|odisha|orissa/i],["Manjusha",/manjusha/i],
   ["Phad",/\bphad\b|pabuji/i],["Pichhwai",/pich+h?wai|pichvai|nathdwara|shrinathji/i],["Cheriyal",/cheriyal|nakash|nakashi/i],["Kalamkari",/kalamkari|srikalahasti/i],["Mata ni Pachedi",/pachedi/i],["Chitrakathi",/chitrakathi/i],["Nirmal",/nirmal/i],
   ["Kerala Mural",/kerala/i],["Tanjore",/tanjore|thanjavur/i],["Mysore",/mysore/i],["Mithila",/mithila|madhubani|kohbar/i],["Warli",/warli/i],["Gond",/\bgond|pardhan/i],["Pithora",/pithora/i],["Bhil",/\bbhil/i],["Sohrai",/sohrai|khovar/i],["Saura",/\bsaura|idital/i],
-  ["Jain Kalpasutra",/kalpasutra|\bjain/i],["Basohli",/basohli/i],["Kangra / Pahari",/kangra|pahari|guler|chamba/i],["Mughal / Hamzanama",/mughal|hamza/i],["Deccani / Surpur",/deccan|surpur/i],["Rajasthani miniature",/rajasthan|rajput|bundi|kota\b|kishangarh|mewar|miniature/i],
+  ["Jain Kalpasutra",/kalpasutra|\bjain/i],["Basohli",/basohli/i],["Kangra / Pahari",/kangra|pahari|guler|chamba/i],["Mughal / Hamzanama",/mughal|hamza/i],["Deccani / Surpur",/deccan|surpur/i],["Rajasthani miniature",/rajasthan|rajput|bundi|kota\b|kishangarh|bikaner|mewar|miniature/i],
   ["Murals",/mural|ajanta|fresco|wall[- ]paint/i],["Treatises & technique",/chitrasutra|vishnudharmottara|shilpa|silpa|manasollasa|technique|pigment|natural colou?r/i],["Thangka",/thang?ka|tibet/i],["Sanjhi",/sanjhi/i],["Mandana",/mandana/i],["Aipan",/aipan/i],["Tribal (general)",/tribal/i]];
 const lbGuess = t => { const out = []; for(const [l,re] of LB_TR){ if(re.test(t) && !out.includes(l)) out.push(l); if(out.length>=2) break; } return out; };
 const lbFocus = () => { const f = FOCUS.get(); return f ? (lbGuess(f)[0] || "") : ""; };
@@ -5080,6 +5081,16 @@ document.addEventListener("change", e => { const t = e.target; if(!t.matches || 
 document.addEventListener("input", e => { const t = e.target; if(!t.matches || !t.matches("[data-lb-q]")) return; S.ui.lbQ = t.value; S.ui.lbN = 80; const el = document.getElementById("lblist"); if(el) el.innerHTML = lbList(); });
 { const g = NAV.find(g=>g[0]==="myBooksG"); if(g){ g[1] = "Library"; g[2] = ["lib"]; } SUBLABEL.lib = "Library"; }
 VIEWS.mybooks = () => { S.ui.tab = "lib"; return VIEWS.lib(); };
+/* Book chapters: every Library item of the chapter's art form that she has ticked as studied (29 Nov 2026) */
+function chSources(ch){ if(LB.state==="idle") lbLoad(); if(BK.state==="idle") bkLoad(); const tr = lbGuess(ch)[0] || "";
+  const list = tr ? lbRows().filter(r=>r.st.includes(tr) && getMeta("lib",r.k).done).sort((a,b)=>(getMeta("lib",b.k).date||"").localeCompare(getMeta("lib",a.k).date||"")) : [];
+  return {tr, list}; }
+function chSourcesHtml(src){ if(!src.tr) return "";
+  return `<div class="chsrc"><div class="row between" style="margin:12px 0 4px"><b class="small">📚 Sources I've studied</b><button class="btn sm" data-ch-lib="${attr(src.tr)}">Open ${esc(src.tr)} in Library</button></div>
+    ${src.list.length?`<div class="list">${src.list.map(r=>{ const m = getMeta("lib",r.k); const t = `${LB_IC[r.ty]||"📘"} ${esc(r.t)}`;
+      return `<div class="item" style="display:block"><div class="t">${r.url?`<a href="${attr(r.url)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">${t}</a>`:t}</div><div class="small muted">${[r.a, r.y, r.ty.replace(/^My /,"")].filter(Boolean).map(esc).join(" · ")}${m.date?` · studied ${esc(fmtDate(m.date))}`:""}</div>${m.notes?`<div class="small lbmine">📝 ${esc(m.notes)}</div>`:""}</div>`; }).join("")}</div>`
+      : `<div class="small muted">Nothing ticked yet. Tick items as studied in Library and they gather here with your notes.</div>`}</div>`; }
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-ch-lib]"); if(!b) return; e.preventDefault(); Object.assign(S.ui, {lbSrc:"", lbT:b.dataset.chLib, lbP:"", lbTy:"", lbA:"", lbM:"", lbC:"", lbQ:"", lbStar:false, lbTodo:false, lbN:80}); go("lib"); });
 { const st = document.createElement("style"); st.textContent = `.lbrow{align-items:flex-start;gap:10px}.lbtick{width:28px;height:28px;min-width:28px;border:2px solid var(--line,#ccc);border-radius:7px;font-weight:700;color:#fff!important;margin-top:2px}.chips.lbwrap{flex-wrap:wrap;overflow:visible}.lbtick[aria-pressed=true]{background:var(--accent,#2C6E6A);border-color:var(--accent,#2C6E6A)}.lbdone .t{color:var(--muted,#777)}.lbtrs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.lbtr{font-size:.72rem;padding:1px 8px}.lbtr.active{background:#F3E3C3;color:#7A4E00}.lbnote{margin-top:4px;color:var(--ink-2,#444);font-style:italic}.lbmine{margin-top:4px;color:var(--accent,#2C6E6A)}.lbfocus{background:#FBF1DC;border-radius:10px;padding:8px 12px;font-size:.92rem}.lbfilters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.lbfilters .in{min-width:0;padding-left:8px;padding-right:4px;font-size:.85rem}@media(max-width:420px){.lbfilters{grid-template-columns:1fr 1fr}.lbfilters select:first-child{grid-column:1/-1}}`; document.head.appendChild(st); }
 
 /* workshop sheet: books on the same art form */
