@@ -5523,6 +5523,34 @@ function opSeed(){ if(S.mode!=="db" || !S.ready || S.settings.oppsSeeded) return
 setInterval(opSeed, 3000);
 { const st = document.createElement("style"); st.textContent = `.opcard .opname{font-size:1.1rem;line-height:1.3}.opnext{border-top:1px solid var(--line,#ddd);padding-top:10px;gap:10px;align-items:flex-start;flex-wrap:nowrap!important}.opnext .chk{margin-top:4px}`; document.head.appendChild(st); }
 
+
+/* ============ Home: compact rows and a soft tint for each kind of card (29 Nov 2026). Tints are mixed from the
+   colour theme, so they follow whichever theme is chosen (and dark mode). */
+const HOME_CATS = [["learn",/^(.*focus|your learning|learning|next class|workshop)/i],["opps",/^(opportunit|outreach|ifam|needs attention)/i],["alert",/^(overdue)/i],["records",/^(monthly progress|recent updates|history)/i],["studio",/^(today|this week|on deck|calendar|on the easel|studio)/i]];
+{ const _ef = enhanceFolds; enhanceFolds = function(root){ _ef(root); const home = S.ui.tab==="home" && !S.ui.ws; root.toggleAttribute("data-home", home); if(!home) return;
+  root.querySelectorAll("section.panel").forEach(sec => { const h = sec.querySelector(":scope>.hd h2"); if(!h) return; const t = h.childNodes[0].textContent.trim();
+    const c = (HOME_CATS.find(([k,re])=>re.test(t))||[""])[0]; if(c) sec.dataset.hcat = c; }); }; }
+{ const st = document.createElement("style"); st.textContent = `
+  #view[data-home]{--t-learn:color-mix(in srgb,var(--ok) 10%,var(--surface));--t-studio:color-mix(in srgb,var(--rust) 6%,var(--surface));--t-opps:color-mix(in srgb,var(--warn) 13%,var(--surface));--t-alert:color-mix(in srgb,var(--bad) 9%,var(--surface));--t-records:color-mix(in srgb,var(--muted) 9%,var(--surface))}
+  #view[data-home] section[data-hcat]{border-left-width:4px}
+  #view[data-home] section[data-hcat="learn"]{background:var(--t-learn);border-left-color:color-mix(in srgb,var(--ok) 55%,var(--surface))}
+  #view[data-home] section[data-hcat="studio"]{background:var(--t-studio);border-left-color:color-mix(in srgb,var(--rust) 45%,var(--surface))}
+  #view[data-home] section[data-hcat="opps"]{background:var(--t-opps);border-left-color:color-mix(in srgb,var(--warn) 60%,var(--surface))}
+  #view[data-home] section[data-hcat="alert"]{background:var(--t-alert);border-left-color:color-mix(in srgb,var(--bad) 55%,var(--surface))}
+  #view[data-home] section[data-hcat="records"]{background:var(--t-records);border-left-color:color-mix(in srgb,var(--muted) 50%,var(--surface))}
+  #view[data-home] section[data-hcat] .item{border-color:color-mix(in srgb,var(--line) 70%,transparent)}
+  #view[data-home] .stats .card.stat{background:var(--t-studio)}
+  #view[data-home] .stack{gap:8px}#view[data-home] .grid2{gap:8px}
+  #view[data-home] section.panel>.hd{padding:9px 12px 6px}
+  #view[data-home] section.panel.collapsed>.hd{padding:6px 10px 6px 12px!important;min-height:0}
+  #view[data-home] section.panel>.hd h2{font-size:1rem;line-height:1.25}
+  #view[data-home] section.panel>.hd .foldbtn{width:28px;height:28px;min-height:0}
+  #view[data-home] section.panel>.bd{padding:4px 12px 10px}
+  #view[data-home] section.panel .item{padding-top:7px;padding-bottom:7px}
+  #view[data-home] section.panel.collapsed>.hd{padding:3px 8px 3px 12px!important}
+  #view[data-home] section.panel.collapsed>.hd h2{font-size:.98rem}
+  #view[data-home] section.panel.collapsed:has(+ section.panel.collapsed){border-bottom-left-radius:0;border-bottom-right-radius:0;margin-bottom:-9px;box-shadow:none}
+  #view[data-home] section.panel.collapsed + section.panel.collapsed{border-top-left-radius:0;border-top-right-radius:0;border-top-color:color-mix(in srgb,var(--line) 60%,transparent)}`; document.head.appendChild(st); }
 /* ============ Text size (this device only) */
 const TS_OPTS = [["85","Smallest"],["92","Small"],["100","Normal"],["110","Large"],["120","Largest"]];
 { const _sv = VIEWS.settings; VIEWS.settings = function(){ const h = _sv(); const cur = getTextSize();
