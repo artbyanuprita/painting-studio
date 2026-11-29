@@ -794,6 +794,9 @@ const PALETTES = [["sindoor","Sindoor & Peacock","Vermilion with peacock blue",[
 function getPalette(){ try{ return localStorage.getItem("ips-palette") || "sindoor"; }catch(e){ return "sindoor"; } }
 function applyPalette(k){ if(k==="earth") document.documentElement.removeAttribute("data-palette"); else document.documentElement.setAttribute("data-palette", k); }
 applyPalette(getPalette());
+function getTextSize(){ try{ return localStorage.getItem("ips-textsize") || "100"; }catch(e){ return "100"; } }
+function applyTextSize(k){ const n = +k || 100; document.documentElement.style.zoom = n===100 ? "" : String(n/100); }
+applyTextSize(getTextSize());
 /* ============================================================ library record kinds (user-entered only) */
 const KINDS = {
   pigments:{title:"Pigment", plural:"Pigments", map:()=>S.pigments, field:"pigmentIds", fields:[
@@ -825,7 +828,7 @@ function recordsView(kind){
 const S = {
   db:null, assets:null, downloads:null, user:null, canWrite:true, ready:false, mode:"connecting",
   settings:{periodStart:"2027-01", months:12, monthlyTarget:10, defaultStages:DEFAULT_STAGES.slice(), schemaVersion:SCHEMA},
-  paintings:new Map(), tasks:new Map(), ideas:new Map(), meta:new Map(), resources:new Map(), activity:new Map(), pigments:new Map(), surfaces:new Map(), binders:new Map(), outreach:new Map(), venues:new Map(), ifam:new Map(), journals:new Map(), learning:new Map(),
+  paintings:new Map(), tasks:new Map(), ideas:new Map(), meta:new Map(), resources:new Map(), activity:new Map(), pigments:new Map(), surfaces:new Map(), binders:new Map(), outreach:new Map(), venues:new Map(), ifam:new Map(), opps:new Map(), journals:new Map(), learning:new Map(),
   ref:{themes:null, workshops:null, artforms:null, resources:null, seed:null, report:null},
   loaded:{paintings:false},
   ui:{tab:"home", ws:null, wsSec:"overview", calMonth:null, calView:"weeks", pq:"", pf:{status:"",month:"",trad:"",size:""},
@@ -1106,7 +1109,7 @@ function subscribe(){
     }
     scheduleRender();
   }, fail);
-  simple("tasks", S.tasks); simple("ideas", S.ideas); simple("meta", S.meta); simple("resources", S.resources); simple("activity", S.activity); simple("pigments", S.pigments); simple("surfaces", S.surfaces); simple("binders", S.binders); simple("outreach", S.outreach); simple("venues", S.venues); simple("ifam", S.ifam); simple("journals", S.journals); simple("learning", S.learning);
+  simple("tasks", S.tasks); simple("ideas", S.ideas); simple("meta", S.meta); simple("resources", S.resources); simple("activity", S.activity); simple("pigments", S.pigments); simple("surfaces", S.surfaces); simple("binders", S.binders); simple("outreach", S.outreach); simple("venues", S.venues); simple("ifam", S.ifam); simple("opps", S.opps); simple("journals", S.journals); simple("learning", S.learning);
   db.doc("config/settings").onSnapshot(snap => {
     if(snap.exists && !isPending("config/settings")) S.settings = Object.assign({}, S.settings, structuredClone(snap.data()));
     first.c = true; maybeReady(); scheduleRender();
@@ -2422,7 +2425,7 @@ function sheetPortfolio(p){
 function backupObject(){
   return {app:"indian-painting-studio", schemaVersion:SCHEMA, exportedAt:nowISO(), settings:S.settings,
     paintings:paintingsArr(), tasks:[...S.tasks.values()], ideas:[...S.ideas.values()], meta:[...S.meta.entries()].map(([k,m])=>({...m, _key:k})),
-    resources:[...S.resources.values()], activity:[...S.activity.values()], pigments:[...S.pigments.values()], surfaces:[...S.surfaces.values()], binders:[...S.binders.values()], outreach:[...S.outreach.values()], venues:[...S.venues.values()], ifam:[...S.ifam.values()], journals:[...S.journals.values()], learning:[...S.learning.values()]};
+    resources:[...S.resources.values()], activity:[...S.activity.values()], pigments:[...S.pigments.values()], surfaces:[...S.surfaces.values()], binders:[...S.binders.values()], outreach:[...S.outreach.values()], venues:[...S.venues.values()], ifam:[...S.ifam.values()], opps:[...S.opps.values()], journals:[...S.journals.values()], learning:[...S.learning.values()]};
 }
 async function offerFile(filename, data){
   if(S.downloads){ try{ await S.downloads.save({filename, data}); toast("File ready"); return true; }catch(e){ if(e && e.code==="declined") return false; console.warn(e); } }
@@ -2447,8 +2450,8 @@ async function bulkWrite(ops, label){
 function restoreFrom(text){
   let b; try{ b = JSON.parse(text); }catch(e){ toast("That file isn't valid JSON."); return; }
   if(!b || b.app!=="indian-painting-studio"){ toast("That file isn't an Indian Painting Studio backup."); return; }
-  const coll = [["paintings",b.paintings,"id"],["tasks",b.tasks,"id"],["ideas",b.ideas,"id"],["resources",b.resources,"id"],["meta",b.meta,"_key"],["activity",b.activity,"month"],["pigments",b.pigments,"id"],["surfaces",b.surfaces,"id"],["binders",b.binders,"id"],["outreach",b.outreach,"id"],["venues",b.venues,"id"],["ifam",b.ifam,"id"],["journals",b.journals,"key"],["learning",b.learning,"id"]];
-  const cur = {paintings:S.paintings,tasks:S.tasks,ideas:S.ideas,resources:S.resources,meta:S.meta,activity:S.activity,pigments:S.pigments,surfaces:S.surfaces,binders:S.binders,outreach:S.outreach,venues:S.venues,ifam:S.ifam,journals:S.journals,learning:S.learning};
+  const coll = [["paintings",b.paintings,"id"],["tasks",b.tasks,"id"],["ideas",b.ideas,"id"],["resources",b.resources,"id"],["meta",b.meta,"_key"],["activity",b.activity,"month"],["pigments",b.pigments,"id"],["surfaces",b.surfaces,"id"],["binders",b.binders,"id"],["outreach",b.outreach,"id"],["venues",b.venues,"id"],["ifam",b.ifam,"id"],["opps",b.opps,"id"],["journals",b.journals,"key"],["learning",b.learning,"id"]];
+  const cur = {paintings:S.paintings,tasks:S.tasks,ideas:S.ideas,resources:S.resources,meta:S.meta,activity:S.activity,pigments:S.pigments,surfaces:S.surfaces,binders:S.binders,outreach:S.outreach,venues:S.venues,ifam:S.ifam,opps:S.opps,journals:S.journals,learning:S.learning};
   const summ = coll.map(([c,arr,k])=>{ arr=arr||[]; const match = arr.filter(x=>cur[c].has(x[k])).length; return [c, arr.length, match]; });
   openSheet("Restore backup", `<div class="small">Backup from ${fmtDate(b.exportedAt)}.</div>
     <div class="tablewrap"><table><thead><tr><th>Records</th><th>In backup</th><th>Already here</th></tr></thead><tbody>${summ.map(([c,n,m])=>`<tr><td>${esc(c)}</td><td class="num">${n}</td><td class="num">${m}</td></tr>`).join("")}</tbody></table></div>
@@ -5404,6 +5407,128 @@ document.addEventListener("click", e => { const t = e.target.closest && e.target
 document.addEventListener("change", e => { const t = e.target; if(t && (t.id==="cp-ft" || t.id==="cp-fp" || (t.dataset && t.dataset.cpId))) cpFilterPick(); });
 document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-rn-mode]"); if(t) S.ui.cpOpen = ""; }, true);
 { const st = document.createElement("style"); st.textContent = `.cpdoc h2.cph{font-size:1.25rem;margin:0 0 2px}.cpdoc h3.cph{font-size:1.05rem;margin:18px 0 4px;padding-bottom:3px;border-bottom:1px solid var(--line,#ddd)}.cpmeta{color:var(--muted,#777);font-size:.85rem;margin-bottom:6px}.cpintro{font-style:italic;color:var(--muted,#777);font-size:.88rem;margin-bottom:4px}.cpn{margin:10px 0;padding-left:10px;border-left:3px solid var(--line,#ddd)}.cpt{font-weight:600}.cptags{display:flex;flex-wrap:wrap;gap:4px;margin:3px 0}.cptags .pill{font-size:.72rem;padding:1px 8px}.cpw{font-size:.88rem;color:var(--ink-2,#444)}.cpx{white-space:pre-wrap;font-size:.92rem;margin-top:3px}.cpbib{margin:14px 0}.cpcite{font-weight:600}.cpbib .cpn{margin-left:6px}.cplist{max-height:46vh;overflow:auto}.chips.lbmode{flex-wrap:wrap;overflow:visible}.cpcite,.cpw,.cpsrc{overflow-wrap:anywhere}.cpdoc p{margin:0 0 6px}`; document.head.appendChild(st); }
+
+/* ============ Opportunities (29 Nov 2026): awards, calls, fairs, residencies and public art she is working on or watching.
+   Stored in the Sheet collection "opps" (synced; in backup and restore). Starter items use fixed ids and are added once. */
+const OP_TYPES = ["Award / grant","Exhibition call","Fair / market","Residency","Commission","Public art","Other"];
+const OP_STAGES = ["Watching","Researching","Preparing","Waiting on others","Submitted","Accepted","Not selected","Closed"];
+const OP_DONE = ["Submitted","Accepted","Not selected","Closed"];
+const opAll = () => [...S.opps.values()].filter(o=>o && o.name && !o.deleted);
+const opOpen = () => opAll().filter(o=>o.stage!=="Watching" && !OP_DONE.includes(o.stage));
+const opDays = d => d ? Math.round((new Date(d+"T00:00:00") - new Date(todayISO()+"T00:00:00"))/864e5) : null;
+const opNext = o => (o.steps||[]).find(s=>!s.done);
+const opSoonest = o => [o.deadline, o.target].filter(Boolean).sort()[0] || "9999";
+function saveOpp(o){ o.updatedAt = nowISO(); S.opps.set(o.id, o); persist("opps/"+o.id, o); }
+const opDaysTxt = n => n===null ? "" : n<0 ? `${-n} ${n===-1?"day":"days"} ago` : n===0 ? "today" : `${n} ${n===1?"day":"days"} left`;
+function opStagePill(s){ const c = s==="Accepted" ? "done" : OP_DONE.includes(s) ? "outline" : s==="Watching" ? "outline" : "active"; return `<span class="pill ${c}">${esc(s)}</span>`; }
+function opCard(o){ const st = o.steps||[]; const done = st.filter(s=>s.done).length; const nx = opNext(o); const dd = opDays(o.deadline), td = opDays(o.target);
+  const red = n => n!==null && n<=14 ? ' style="color:var(--bad,#b3261e);font-weight:600"' : "";
+  return `<div class="card stack-s opcard"><div class="row between" style="align-items:flex-start;gap:8px"><b class="opname">${esc(o.name)}</b>${opStagePill(o.stage||"Watching")}</div>
+    <div class="small muted">${esc(o.type||"Other")}</div>
+    <div class="small">${o.deadline?`Deadline ${esc(fmtDate(o.deadline))} · <span${red(dd)}>${opDaysTxt(dd)}</span>`:(o.deadlineNote?esc(o.deadlineNote):"Deadline not announced yet")}${o.target?`<br>My target ${esc(fmtDate(o.target))} · <span${red(td)}>${opDaysTxt(td)}</span>`:""}</div>
+    ${st.length?`<div class="row" style="gap:10px;flex-wrap:nowrap"><div class="bar" style="flex:1"><i style="width:${Math.round(100*done/st.length)}%"></i></div><span class="small num" style="white-space:nowrap">${done} of ${st.length} steps</span></div>`:""}
+    ${nx?`<label class="row opnext"><input type="checkbox" class="chk" data-op-tick="${attr(o.id)}" aria-label="Mark this step done"><div class="grow"><div class="tiny muted">Next step</div><div class="t">${esc(nx.text)}</div>${nx.due?`<div class="tiny muted">by ${esc(fmtDate(nx.due))}</div>`:""}</div></label>`:st.length?`<div class="small"><b>All steps done.</b></div>`:""}
+    <div class="row" style="flex-wrap:wrap;gap:6px">${(o.links||[]).map(l=>`<a class="btn sm" href="${attr(l.url)}" target="_blank" rel="noopener">${ICON.ext||"↗"} ${esc(l.label||"Link")}</a>`).join("")}${o.ifamBtn?`<button class="btn sm" data-ortab="ifam">IFAM planner</button>`:""}<button class="btn sm ghost" data-op-edit="${attr(o.id)}">${ICON.edit} Edit</button></div></div>`; }
+function opRow(o){ const n = opDays(o.deadline); return `<div class="item click" data-op-edit="${attr(o.id)}"><div class="grow" style="min-width:0"><div class="t">${esc(o.name)}</div><div class="small muted">${esc(o.type||"")}${o.deadline?` · deadline ${esc(fmtDate(o.deadline))}`:o.deadlineNote?` · ${esc(o.deadlineNote)}`:""}</div></div>${opStagePill(o.stage)}</div>`; }
+function oppsView(){ const open = opOpen().sort((a,b)=>opSoonest(a).localeCompare(opSoonest(b)));
+  const watch = opAll().filter(o=>o.stage==="Watching").sort((a,b)=>(a.name||"").localeCompare(b.name||"")); const fin = opAll().filter(o=>OP_DONE.includes(o.stage)).sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||""));
+  const fold = (k, title, l) => l.length ? `<details class="mgrp panel" data-fold="${k}"${foldOpen(k,false)?" open":""} style="padding:10px 14px"><summary class="row between"><h2 style="font-size:1.05rem;margin:0">${title} <span class="muted num">(${l.length})</span></h2>${ICON.down}</summary><div class="list" style="margin-top:6px">${l.map(opRow).join("")}</div></details>` : "";
+  return `<div class="small muted">Awards, calls, fairs and residencies you're working on, soonest date first.</div><div><button class="btn primary" data-op-new>${ICON.plus} New</button></div>
+    ${open.length?open.map(opCard).join(""):`<div class="empty">Nothing in progress. Tap <b>New</b>, or move one from Watching.</div>`}
+    ${fold("op:watch","Watching",watch)}${fold("op:done","Submitted or finished",fin)}`; }
+/* the edit sheet works on a copy until Save */
+const OPE = {o:null};
+function opStepsHtml(){ const st = OPE.o.steps||[];
+  return `${st.map((s,i)=>`<div class="item"><input type="checkbox" class="chk" data-ope-done="${i}"${s.done?" checked":""} aria-label="Done"><div class="grow"><div style="${s.done?"text-decoration:line-through;color:var(--muted)":""}">${esc(s.text)}</div>${s.due?`<div class="tiny muted">by ${esc(fmtDate(s.due))}</div>`:""}</div><button class="icon-btn" data-ope-del="steps" data-i="${i}" aria-label="Remove step">${ICON.x}</button></div>`).join("")}
+    <div class="row" style="gap:6px;flex-wrap:wrap"><input class="in grow" id="ope-st" placeholder="Add a step" style="min-width:150px"><input class="in" type="date" id="ope-sd" aria-label="Due date (optional)" style="max-width:165px"><button class="btn sm" data-ope-add="steps">Add</button></div>`; }
+function opLinksHtml(){ const l = OPE.o.links||[];
+  return `${l.map((x,i)=>`<div class="item"><div class="grow" style="min-width:0"><div class="t">${esc(x.label||"Link")}</div><div class="tiny muted clip">${esc(x.url)}</div></div><button class="icon-btn" data-ope-del="links" data-i="${i}" aria-label="Remove link">${ICON.x}</button></div>`).join("")}
+    <div class="row" style="gap:6px;flex-wrap:wrap"><input class="in" id="ope-ll" placeholder="Label" style="max-width:150px"><input class="in grow" id="ope-lu" type="url" placeholder="https://" style="min-width:150px"><button class="btn sm" data-ope-add="links">Add</button></div>`; }
+function sheetOpp(id){ const cur = id ? S.opps.get(id) : null; OPE.o = cur ? structuredClone(cur) : {id:uid("op"), name:"", type:"Award / grant", stage:"Researching", steps:[], links:[]}; const e = OPE.o;
+  openSheet(cur ? cur.name : "New opportunity", `<div class="fgrid">
+    <label class="f full"><span>Name</span><input class="in" id="op-name" value="${attr(e.name||"")}"${cur?"":" autofocus"}></label>
+    <label class="f"><span>Type</span>${sel('id="op-type"', OP_TYPES, e.type||"Other")}</label>
+    <label class="f"><span>Stage</span>${sel('id="op-stage"', OP_STAGES, e.stage||"Watching")}</label>
+    <label class="f"><span>Official deadline</span><input class="in" type="date" id="op-dl" value="${attr(e.deadline||"")}"></label>
+    <label class="f"><span>My own target date</span><input class="in" type="date" id="op-tg" value="${attr(e.target||"")}"></label>
+    <label class="f full"><span>Notes</span><textarea class="in" id="op-notes" rows="4">${esc(e.notes||"")}</textarea></label></div>
+    <h3>Steps</h3><div class="list" id="ope-steps">${opStepsHtml()}</div>
+    <h3>Links</h3><div class="list" id="ope-links">${opLinksHtml()}</div>
+    <div class="row"><button class="btn primary" data-sh="save">Save</button><button class="btn" data-sh="close">Cancel</button>${cur?confirmBtn("Delete opportunity"):""}</div>`,
+  { save: () => { const n = v("op-name"); if(!n){ toast("Give it a name."); return; }
+      Object.assign(OPE.o, {name:n, type:v("op-type"), stage:v("op-stage"), deadline:v("op-dl"), target:v("op-tg"), notes:v("op-notes")}); if(OPE.o.deadline) delete OPE.o.deadlineNote;
+      saveOpp(OPE.o); closeOverlay(true); render(); toast("Saved"); },
+    del: btn => { if(!twoStep(btn,"Tap again to delete")) return; S.opps.delete(id); persist("opps/"+id, null, 0); closeOverlay(true); render(); toast("Deleted"); } }); }
+document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-op-new],[data-op-edit],[data-ope-add],[data-ope-del],[data-op-seeall]"); if(!t) return;
+  if(t.hasAttribute("data-op-new")) return sheetOpp("");
+  if(t.hasAttribute("data-op-edit")){ e.preventDefault(); return sheetOpp(t.dataset.opEdit); }
+  if(t.hasAttribute("data-op-seeall")){ e.preventDefault(); S.ui.orTab = "opps"; go("outreach"); return; }
+  if(t.hasAttribute("data-ope-del")){ const k = t.dataset.opeDel; OPE.o[k].splice(+t.dataset.i, 1); }
+  else { const k = t.dataset.opeAdd;
+    if(k==="steps"){ const x = v("ope-st"); if(!x){ toast("Write the step first."); return; } (OPE.o.steps = OPE.o.steps||[]).push({id:uid("st"), text:x, due:v("ope-sd"), done:false}); }
+    else { let u = v("ope-lu"); if(!/^https:\/\//i.test(u)){ toast("Links must start with https://"); return; } (OPE.o.links = OPE.o.links||[]).push({label:v("ope-ll")||"Link", url:u}); } }
+  const a = document.getElementById("ope-steps"); if(a) a.innerHTML = opStepsHtml(); const b = document.getElementById("ope-links"); if(b) b.innerHTML = opLinksHtml(); });
+document.addEventListener("change", e => { const t = e.target;
+  if(t.dataset && t.dataset.opeDone !== undefined){ const s = OPE.o.steps[+t.dataset.opeDone]; s.done = t.checked; s.doneAt = t.checked ? todayISO() : ""; const a = document.getElementById("ope-steps"); if(a) a.innerHTML = opStepsHtml(); return; }
+  if(t.dataset && t.dataset.opTick){ const o = S.opps.get(t.dataset.opTick); const s = o && opNext(o); if(!s) return; s.done = true; s.doneAt = todayISO(); saveOpp(o); const nx = opNext(o); toast(nx ? `Done. Next: ${nx.text}` : "All steps done"); render(); } });
+/* Outreach: Opportunities is the first sub-tab and opens by default */
+{ const _ov = VIEWS.outreach; VIEWS.outreach = function(){ if(!S.ui.orTab) S.ui.orTab = "opps"; const n = opOpen().length;
+  let h; if(S.ui.orTab==="opps"){ S.ui.orTab = "ifam"; h = _ov(); S.ui.orTab = "opps"; h = h.replace(/<div class="card stack-s"><div class="row between"><div class="row"><h2>IFAM Santa Fe[\s\S]*$/, `${oppsView()}</div>`); }
+  else h = _ov();
+  h = h.replace(`<div class="chips"><button class="chip" data-ortab="ifam"`, `<div class="chips"><button class="chip" data-ortab="opps" aria-pressed="${S.ui.orTab==="opps"}">Opportunities (${n} open)</button><button class="chip" data-ortab="ifam"`);
+  if(S.ui.orTab==="opps") h = h.replace(`data-ortab="ifam" aria-pressed="true"`, `data-ortab="ifam" aria-pressed="false"`);
+  return h.replace("IFAM application, museum and university contacts, exhibitions and displays.", "Opportunities, IFAM application, museum and university contacts, exhibitions and displays."); }; }
+/* deadlines within 14 days in Needs attention and on Home › Overdue */
+{ const _od = outreachDue; outreachDue = function(){ const out = _od(); const t = todayISO(), soon = addDays(t, 14);
+  for(const o of opAll()) if(o.deadline && o.deadline<=soon && o.stage!=="Watching" && !OP_DONE.includes(o.stage)) out.push({kind:"opp", id:o.id, title:`Deadline: ${o.name}`, sub:fmtDate(o.deadline), late:o.deadline<t});
+  return out; }; }
+document.addEventListener("click", e => { const el = e.target.closest && e.target.closest('[data-or-open="opp"]'); if(!el) return; e.preventDefault(); e.stopPropagation(); sheetOpp(el.dataset.id); }, true);
+/* Home: up to three open opportunities */
+function opHomeCard(){ const l = opOpen().sort((a,b)=>opSoonest(a).localeCompare(opSoonest(b))).slice(0,3); if(!l.length) return "";
+  return `<section class="panel" data-nofold><div class="hd"><h2>Opportunities</h2><button class="btn sm ghost" data-op-seeall>See all</button></div><div class="bd"><div class="list">${l.map(o=>{ const d = o.deadline || o.target; const n = opDays(d); const nx = opNext(o);
+    return `<div class="item click" data-op-seeall><div class="grow" style="min-width:0"><div class="t">${esc(o.name)}</div>${nx?`<div class="small muted clip">Next: ${esc(nx.text)}</div>`:""}</div>${n!==null?`<div style="text-align:right;white-space:nowrap"><b class="num"${n<=14?' style="color:var(--bad,#b3261e)"':""}>${n}</b><div class="tiny muted">days · ${o.deadline?"deadline":"target"}</div></div>`:""}</div>`; }).join("")}</div></div></section>`; }
+{ const _hop = VIEWS.home; VIEWS.home = function(){ const h = _hop(); const c = opHomeCard(); if(!c) return h; const k = '<section class="panel"><div class="hd"><h2>Overdue</h2>';
+  return h.includes(k) ? h.replace(k, c + k) : h.replace(/<\/div>\s*$/, c + "</div>"); }; }
+/* starter items, added once (fixed ids, so two devices never add them twice) */
+const OP_STARTERS = [
+ {id:"op-svcreates-2027", name:"SVCreates Content Emerging Artist Award 2027", type:"Award / grant", stage:"Preparing", deadline:"", deadlineNote:"Deadline not announced yet (2025: opened Feb 7, due Mar 21)", target:"2027-01-15",
+  notes:"Scored on artistic merit 30, development 15, community engagement 10.",
+  steps:[["Resume ready",1],["Ask Vinati for the recommendation letter",1],["Send Vinati the letter requirements and questions"],["Email Sinjin Jones (sinjin@svcreates.org) for 2027 dates"],["Receive Vinati's signed letter (PDF)",0,"2027-01-15"],["Choose 10–15 strongest paintings for work samples"],["Write the narrative answers"],["Submit"]],
+  links:[["Resume","https://claude.ai/artifact/7Q966vRYupaEwqNDJXfYJN"],["Guidelines","https://svcreates.org/content-emerging-artist-award-guidelines-and-application-instructions/"]]},
+ {id:"op-ifam-2028", name:"IFAM Santa Fe 2028", type:"Fair / market", stage:"Preparing", target:"2027-07-31", ifamBtn:true,
+  steps:[["Finish 10–12 paintings (Cheriyal, Pattachitra, Phad)"],["Ask teachers for support letters"],["Final photos of every piece"],["Write the artist statement"],["Submit"]], links:[["IFAM website","https://folkartmarket.org"]]},
+ {id:"op-milpitas-phantom", name:"Milpitas Phantom Art Gallery (City of Milpitas)", type:"Exhibition call", stage:"Watching", deadlineNote:"Rolling applications, reviewed by the Milpitas Arts Commission",
+  notes:"Online application: 10 JPG images + a separate image list (title, medium, size) + statement of up to 250 words. Exhibits usually hang for one month at the Community Center or Library; exhibitors hang their own work. I showed here in 2024. (Checked 29 Nov 2026.)",
+  links:[["Phantom Art Gallery","https://milpitas.gov/459/Phantom-Art-Gallery"],["Application form","https://forms.milpitas.gov/forms/view.php?id=134671"]]},
+ {id:"op-cac-iaf-region3", name:"California Arts Council Individual Artist Fellowship, Region 3 Bay Area (Kala Art Institute)", type:"Award / grant", stage:"Watching", deadlineNote:"Next round not announced (2026: opened Apr 2, closed Jun 5)",
+  notes:"2026 awards ranged $5,000–$50,000; fellowship period Sep 1, 2026 – Aug 31, 2027. Santa Clara County is in Region 3. Expect the next round around spring 2027 if the program continues. (Checked 29 Nov 2026.)",
+  links:[["CAC fellowship page","https://arts.ca.gov/grant_program/individual-artists-fellowship"],["Kala (Region 3)","https://www.kala.org/community-projects/cac-individual-artist-fellowships/"]]},
+ {id:"op-acta-2027", name:"ACTA Living Cultures Grants and Apprenticeship Program", type:"Award / grant", stage:"Watching", deadlineNote:"Next cycle not announced (Living Cultures 2026-27: opened Mar 3, closed Apr 27, 2026)",
+  notes:"Living Cultures: $7,500 to individual artists / culture bearers. Apprenticeship: $5,000 contracts to mentor artists for one-on-one training. Check whether I qualify, since my master teachers are in India. (Checked 29 Nov 2026; the Apprenticeship deadline was not confirmed.)",
+  links:[["ACTA","https://actaonline.org"],["Living Cultures Grant","https://actaonline.org/?p=1532"],["Apprenticeship Program","https://actaonline.org/program/apprenticeships/"]]},
+ {id:"op-triton-salon-2027", name:"Triton Museum of Art, Salon at the Triton 2027 (Santa Clara)", type:"Exhibition call", stage:"Watching", deadlineNote:"2027 call not announced (2026 deadline was Mar 13; 2025 was Mar 21)",
+  notes:"California artists, 2D (painting, drawing, printmaking, photography, mixed media). 2025 fee: $20 first entry, $10 each additional, up to 10. Best of Show has won a solo show the following year. 2026 exhibition ran May 2 – Aug 16. (Checked 29 Nov 2026.)",
+  links:[["Triton Museum","https://www.tritonmuseum.org"],["2026 call (for reference)","https://www.tritonmuseum.org/salon-2026"]]},
+ {id:"op-desaisset", name:"de Saisset Museum, Santa Clara University: exhibition proposal", type:"Exhibition call", stage:"Watching", deadlineNote:"Proposals reviewed once a year, June–August",
+  notes:"Proposal: name and contact, a short cover letter on the exhibition concept and curator, and the curator's CV. (Checked 29 Nov 2026.)", links:[["Proposal guidelines","https://scu.edu/desaisset/exhibitions/proposals"]]},
+ {id:"op-sjc-public-art", name:"San José airport (SJC) Public Art Program", type:"Public art", stage:"Watching", deadlineNote:"No open call right now",
+  notes:"Run by the City of San José Office of Cultural Affairs. Past calls were posted on CaFÉ and on the City's Public Art \"For Artists\" page. Watch for new calls. (Checked 29 Nov 2026.)",
+  links:[["SJC Art","https://www.flysanjose.com/art"],["San José Public Art: For Artists","https://www.sanjoseca.gov/your-government/departments-offices/cultural-affairs/public-art/for-artists"]]},
+ {id:"op-milpitas-mural", name:"City of Milpitas Muralist RFQ", type:"Public art", stage:"Watching", deadlineNote:"Call deadline: Ongoing",
+  notes:"Latest call issued Oct 15, 2025. The Arts Commission reviews from November and finalises the prequalified list in January; prequalified muralists stay on the list for three years. About four murals a year, at least one by a Milpitas resident. (Checked 29 Nov 2026.)",
+  links:[["Apply (City form)","https://bit.ly/milpitas-mural-apply"],["2025 RFQ","https://www.milpitas.gov/DocumentCenter/View/8713"]]}];
+function opSeed(){ if(S.mode!=="db" || !S.ready || S.settings.oppsSeeded) return; let n = 0;
+  for(const x of OP_STARTERS){ if(S.opps.has(x.id)) continue; const o = {...x, steps:(x.steps||[]).map(([t,d,due],i)=>({id:x.id+"-s"+i, text:t, done:!!d, due:due||"", doneAt:d?todayISO():""})), links:(x.links||[]).map(([label,url])=>({label,url})), created:nowISO()}; saveOpp(o); n++; }
+  S.settings.oppsSeeded = true; saveSettings(); if(n) render(); }
+setInterval(opSeed, 3000);
+{ const st = document.createElement("style"); st.textContent = `.opcard .opname{font-size:1.1rem;line-height:1.3}.opnext{border-top:1px solid var(--line,#ddd);padding-top:10px;gap:10px;align-items:flex-start;flex-wrap:nowrap!important}.opnext .chk{margin-top:4px}`; document.head.appendChild(st); }
+
+/* ============ Text size (this device only) */
+const TS_OPTS = [["85","Smallest"],["92","Small"],["100","Normal"],["110","Large"],["120","Largest"]];
+{ const _sv = VIEWS.settings; VIEWS.settings = function(){ const h = _sv(); const cur = getTextSize();
+  const box = `<section class="panel"><div class="hd"><h2>Text size</h2><span class="small muted">This device only</span></div><div class="bd"><div class="chips" style="flex-wrap:wrap">${TS_OPTS.map(([k,l])=>`<button class="chip" data-textsize="${k}" aria-pressed="${cur===k}">${l} <span class="muted num">${k}%</span></button>`).join("")}</div><div class="small muted" style="margin-top:6px">Your phone and laptop can each have their own size.</div></div></section>`;
+  const k = '<section class="panel"><div class="hd"><h2>Colour theme</h2>'; return h.includes(k) ? h.replace(k, box + k) : h + box; }; }
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-textsize]"); if(!b) return; const k = b.dataset.textsize; try{ localStorage.setItem("ips-textsize", k); }catch(_){} applyTextSize(k); render(); toast("Text size changed on this device"); });
 { const st = document.createElement("style"); st.textContent = `.lbrow{align-items:flex-start;gap:10px}.lbtick{width:28px;height:28px;min-width:28px;border:2px solid var(--line,#ccc);border-radius:7px;font-weight:700;color:#fff!important;margin-top:2px}.chips.lbwrap{flex-wrap:wrap;overflow:visible}.lbtick[aria-pressed=true]{background:var(--accent,#2C6E6A);border-color:var(--accent,#2C6E6A)}.lbdone .t{color:var(--muted,#777)}.lbtrs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.lbtr{font-size:.72rem;padding:1px 8px}.lbtr.active{background:#F3E3C3;color:#7A4E00}.lbnote{margin-top:4px;color:var(--ink-2,#444);font-style:italic}.lbmine{margin-top:4px;color:var(--accent,#2C6E6A)}.lbfocus{background:#FBF1DC;border-radius:10px;padding:8px 12px;font-size:.92rem}.lbfilters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.lbfilters .in{min-width:0;padding-left:8px;padding-right:4px;font-size:.85rem}@media(max-width:420px){.lbfilters{grid-template-columns:1fr 1fr}.lbfilters select:first-child{grid-column:1/-1}}`; document.head.appendChild(st); }
 
 /* workshop sheet: books on the same art form */
