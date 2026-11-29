@@ -4979,6 +4979,109 @@ VIEWS.afprog = function(){
 };
 { const g = NAV.find(g=>g[0]==="learnG"); if(g && !g[2].includes("afprog")) g[2].splice(g[2].indexOf("workshops")+1, 0, "afprog"); SUBLABEL.afprog = "Art form progress"; }
 
+/* ============ Library (29 Nov 2026): one place for her own books and the archive.org research list.
+   The archive list lives in Drive › App data › archive-library.json (never in this public page).
+   Per item: studied tick, date and notes in the synced meta store (kind "lib"); her own additions are kind "libitem". */
+const LB = {state:"idle", items:[], mus:[], qs:[], order:[]};
+async function lbLoad(){ if(LB.state!=="idle") return; LB.state = "loading"; const d = await loadRef("archive-library");
+  if(d && d.items){ LB.items = d.items; LB.mus = d.mus||[]; LB.qs = d.qs||[]; LB.order = d.order||[]; LB.state = "ok"; } else LB.state = "missing"; render(); }
+/* tradition guesses from a title (order matters: Bengal before Pattachitra, Kalighat before Bengal) */
+const LB_TR = [["Kalighat",/kalighat/i],["Bengal Pat",/bengal|patua|\bpatachitra.*bengal|medinipur/i],["Talapatra",/palm[- ]?leaf|talapatra/i],["Pattachitra",/pat+a ?chitra|raghurajpur|odisha|orissa/i],["Manjusha",/manjusha/i],
+  ["Phad",/\bphad\b|pabuji/i],["Pichhwai",/pich+h?wai|pichvai|nathdwara|shrinathji/i],["Cheriyal",/cheriyal|nakash|nakashi/i],["Kalamkari",/kalamkari|srikalahasti/i],["Mata ni Pachedi",/pachedi/i],["Chitrakathi",/chitrakathi/i],["Nirmal",/nirmal/i],
+  ["Kerala Mural",/kerala/i],["Tanjore",/tanjore|thanjavur/i],["Mysore",/mysore/i],["Mithila",/mithila|madhubani|kohbar/i],["Warli",/warli/i],["Gond",/\bgond|pardhan/i],["Pithora",/pithora/i],["Bhil",/\bbhil/i],["Sohrai",/sohrai|khovar/i],["Saura",/\bsaura|idital/i],
+  ["Jain Kalpasutra",/kalpasutra|\bjain/i],["Basohli",/basohli/i],["Kangra / Pahari",/kangra|pahari|guler|chamba/i],["Mughal / Hamzanama",/mughal|hamza/i],["Deccani / Surpur",/deccan|surpur/i],["Rajasthani miniature",/rajasthan|rajput|bundi|kota\b|kishangarh|mewar|miniature/i],
+  ["Murals",/mural|ajanta|fresco|wall[- ]paint/i],["Treatises & technique",/chitrasutra|vishnudharmottara|shilpa|silpa|manasollasa|technique|pigment|natural colou?r/i],["Thangka",/thang?ka|tibet/i],["Sanjhi",/sanjhi/i],["Mandana",/mandana/i],["Aipan",/aipan/i],["Tribal (general)",/tribal/i]];
+const lbGuess = t => { const out = []; for(const [l,re] of LB_TR){ if(re.test(t) && !out.includes(l)) out.push(l); if(out.length>=2) break; } return out; };
+const lbFocus = () => { const f = FOCUS.get(); return f ? (lbGuess(f)[0] || "") : ""; };
+const LB_IC = {Book:"📘",Film:"🎞",["Craft study"]:"📐",Thesis:"🎓",Treatise:"📜",Paper:"📄",Report:"🗂",Record:"🏛",Text:"📜",Audio:"🎧",["My eBook"]:"📖",["My printed book"]:"📕",["My addition"]:"🔖"};
+const LB_PJ = {B:"51 Artforms Book",M:"Materials research",S:"30-day study plans"};
+/* every row in one shape: {k (meta key), src "mine"|"arch", t, a, y, ty, ac, st[], p, s, n, url} */
+function lbRows(){
+  const rows = [];
+  for(const x of LB.items) rows.push({k:"ia:"+x.id, src:"arch", t:x.t, a:x.a, y:x.y, ty:x.ty, ac:x.ac, st:x.st, p:x.p, s:x.s, n:x.n, url:"https://archive.org/details/"+encodeURIComponent(x.id)});
+  for(const b of BK.books){ const m = getMeta("lib", b.id); rows.push({k:b.id, src:"mine", t:b.n, a:b.au||"", y:"", ty:b.p?"My printed book":"My eBook", ac:b.p?"Shelf":"Drive", st:m.trads || (lbGuess(b.n).length ? lbGuess(b.n) : lbGuess(b.c)), guessed:!m.trads, p:"", s:false, n:"", c:b.c, url:b.p?"":"https://drive.google.com/file/d/"+b.id+"/view", book:b}); }
+  for(const m of S.meta.values()) if(m.kind==="libitem" && m.t && !m.deleted){ const ia = /archive\.org/.test(m.url||""); rows.push({k:"add:"+m.ref, add:m.ref, src:ia?"arch":"mine", t:m.t, a:m.a||"", y:"", ty:m.ty||"My addition", ac:m.ac||(ia?"Free":"Link"), st:m.st||[], p:m.p||"", s:false, n:m.n||"", url:m.url||""}); }
+  return rows;
+}
+function lbFiltered(){ const U = S.ui; const q = (U.lbQ||"").toLowerCase().trim(); const foc = lbFocus();
+  const l = lbRows().filter(r=>(!U.lbSrc || r.src===U.lbSrc) && (!U.lbT || r.st.includes(U.lbT)) && (!U.lbP || (r.p||"").includes(U.lbP)) && (!U.lbTy || r.ty===U.lbTy) && (!U.lbA || r.ac===U.lbA)
+    && (!U.lbM || (U.lbM==="read" ? r.book && READ.has(r.book.id) : r.ty===U.lbM)) && (!U.lbC || r.c===U.lbC) && (!U.lbStar || r.s) && (!U.lbTodo || !getMeta("lib",r.k).done) && (!q || (r.t+" "+r.a+" "+r.n+" "+r.st.join(" ")).toLowerCase().includes(q)));
+  const rank = r => (foc && r.st.includes(foc) ? 0 : 1);
+  return l.sort((a,b)=>rank(a)-rank(b) || (b.s-a.s) || (a.src===b.src?0:a.src==="arch"?-1:1) || a.t.localeCompare(b.t)); }
+function lbRow(r){ const m = getMeta("lib", r.k); const foc = lbFocus();
+  const meta = [r.a, r.y, r.ty.replace(/^My /,""), r.ac].filter(Boolean).map(esc).join(" · ");
+  const tr = r.st.map(s=>`<span class="pill lbtr${s===foc?" active":""}">${esc(s)}${r.guessed?"?":""}</span>`).join("");
+  const title = `<div class="t">${r.s?'<span title="Start here" style="color:#B8860B">★</span> ':""}${LB_IC[r.ty]||"📘"} ${esc(r.t)}</div>`;
+  return `<div class="item lbrow${m.done?" lbdone":""}"><button class="icon-btn lbtick" data-lb-done="${attr(r.k)}" aria-pressed="${!!m.done}" title="${m.done?"Studied":"Mark as studied"}">${m.done?"✓":""}</button>
+    <div class="grow" style="min-width:0;overflow-wrap:anywhere">${r.url?`<a href="${attr(r.url)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">${title}</a>`:title}
+      <div class="small muted">${meta}</div>${tr?`<div class="lbtrs">${tr}</div>`:""}${r.n?`<div class="small lbnote">${esc(r.n)}</div>`:""}
+      ${m.done||m.notes?`<div class="small lbmine">${m.done?`✓ Studied${m.date?" "+esc(fmtDate(m.date)):""}`:""}${m.notes?`${m.done?" · ":""}📝 ${esc(m.notes)}`:""}</div>`:""}</div>
+    <button class="icon-btn" data-lb-edit="${attr(r.k)}" title="Date, notes and traditions" aria-label="Notes">✎</button></div>`; }
+function lbList(){ const l = lbFiltered(); const lim = S.ui.lbN || 80; const foc = lbFocus(); const nf = foc ? l.filter(r=>r.st.includes(foc)).length : 0; const done = l.filter(r=>getMeta("lib",r.k).done).length;
+  return `<div class="small muted" style="margin:4px 0 6px">${l.length} ${l.length===1?"item":"items"} · ${done} studied${nf&&!S.ui.lbT?` · ${nf} ${esc(foc)} first`:""}</div>
+    <div class="list">${l.slice(0,lim).map(lbRow).join("") || `<div class="empty">Nothing matches these filters.</div>`}</div>${l.length>lim?`<button class="btn" style="margin-top:8px" data-lb-more>Show ${Math.min(80,l.length-lim)} more</button>`:""}`; }
+function lbExtras(){ if(S.ui.lbSrc==="mine") return ""; const T = S.ui.lbT;
+  const mus = LB.mus.filter(x=>!T || x.st.includes(T)); const qs = T ? [] : LB.qs;
+  return `${mus.length?`<section class="panel"><div class="hd"><h2>Museum image sets</h2><span class="small muted num">${mus.length}</span></div><div class="bd"><div class="list">${mus.map(x=>`<a class="item" href="${attr(x.q)}" target="_blank" rel="noopener" style="display:block;text-decoration:none;color:inherit"><div class="t">🖼 ${esc(x.l)}</div><div class="small muted">${x.st.map(esc).join(" · ")}${x.n?" · "+esc(x.n):""}</div></a>`).join("")}</div></div></section>`:""}
+    ${qs.length?`<section class="panel"><div class="hd"><h2>Saved searches</h2><span class="small muted num">${qs.length}</span></div><div class="bd"><div class="list">${qs.map(x=>`<a class="item" href="${attr(x.q)}" target="_blank" rel="noopener" style="display:block;text-decoration:none;color:inherit"><div class="t">🔎 ${esc(x.l)}</div></a>`).join("")}</div><div class="small muted" style="margin-top:8px">Found something new? Add it with <b>＋ Add</b> above.</div></div></section>`:""}`; }
+VIEWS.lib = function(){
+  if(BK.state==="idle") bkLoad(); if(LB.state==="idle") lbLoad();
+  if(LB.state==="loading" || BK.state==="loading") return `<div class="stack"><div><h2>Library</h2></div><div class="empty">Loading your library…</div></div>`;
+  const U = S.ui; const rows = lbRows(); const foc = lbFocus(); const nM = rows.filter(r=>r.src==="mine").length, nA = rows.filter(r=>r.src==="arch").length;
+  const trs = (LB.order.length?LB.order:LB_TR.map(x=>x[0])).filter(t=>rows.some(r=>r.st.includes(t)));
+  const tys = [...new Set(rows.filter(r=>!U.lbSrc||r.src===U.lbSrc).map(r=>r.ty))]; const acs = [...new Set(rows.filter(r=>!U.lbSrc||r.src===U.lbSrc).map(r=>r.ac))];
+  const sel = (k,lab,opts) => `<select class="in" data-lb-sel="${k}" aria-label="${attr(lab)}"><option value="">${esc(lab)}</option>${opts.map(([v,l])=>`<option value="${attr(v)}"${U[k]===v?" selected":""}>${esc(l)}</option>`).join("")}</select>`;
+  const chip = (k,v,l) => `<button class="chip" data-lb-chip="${k}" data-v="${attr(v)}" aria-pressed="${(U[k]||"")===v}">${l}</button>`;
+  return `<div class="stack"><div class="row between"><h2>Library</h2><button class="btn sm" data-lb-add>＋ Add</button></div>
+    ${LB.state==="missing"?`<div class="small muted">The file <b>archive-library.json</b> is not in Drive › App data yet, so only your own books show.</div>`:""}
+    <div class="chips">${chip("lbSrc","","All ("+(nM+nA)+")")}${chip("lbSrc","mine","📖 Mine ("+nM+")")}${chip("lbSrc","arch","🏛 Archive ("+nA+")")}</div>
+    ${foc?`<div class="lbfocus">🎯 ${esc(new Date().toLocaleString("en",{month:"long"}))} focus: <b>${esc(foc)}</b>, shown first</div>`:""}
+    <input class="in" type="search" placeholder="Search titles, authors, notes…" value="${attr(U.lbQ||"")}" data-lb-q>
+    <div class="lbfilters">${sel("lbT","All traditions",trs.map(t=>[t, t+" ("+rows.filter(r=>(!U.lbSrc||r.src===U.lbSrc)&&r.st.includes(t)).length+")"]))}${sel("lbTy","Any type",tys.map(t=>[t,t]))}${sel("lbA","Any access",acs.map(t=>[t,t]))}</div>
+    <div class="chips lbwrap">${U.lbSrc!=="mine"?Object.entries(LB_PJ).map(([k,l])=>chip("lbP",k,l)).join(""):""}${U.lbSrc!=="mine"?`<button class="chip" data-lb-tog="lbStar" aria-pressed="${!!U.lbStar}">★ Start here</button>`:""}<button class="chip" data-lb-tog="lbTodo" aria-pressed="${!!U.lbTodo}">Not studied yet</button></div>
+    ${U.lbSrc==="mine"?`<div class="chips lbwrap">${chip("lbM","My eBook","📖 eBooks")}${chip("lbM","My printed book","📕 Printed")}${chip("lbM","read","⭐ Reading list ("+READ.ids().length+")")}</div>${sel("lbC","All shelves",[...new Set(BK.books.filter(b=>!U.lbM||U.lbM==="read"||(U.lbM==="My printed book")===!!b.p).map(b=>b.c))].sort().map(c=>[c,c]))}`:""}
+    <section class="panel"><div class="bd" id="lblist">${lbList()}</div></section>${lbExtras()}</div>`;
+};
+function lbEdit(k){ const r = lbRows().find(x=>x.k===k); if(!r) return; const m = getMeta("lib", k); const all = LB.order.length?LB.order:LB_TR.map(x=>x[0]);
+  const cur = m.trads || r.st;
+  openSheet(r.t, `<div class="stack-s">${r.n?`<div class="small muted">${esc(r.n)}</div>`:""}
+    <label class="row" style="gap:8px"><input type="checkbox" id="lb-done"${m.done?" checked":""}> Studied</label>
+    <label><span class="small muted">Date</span><input class="in" type="date" id="lb-date" value="${attr(m.date||(m.done?"":todayISO()))}"></label>
+    <label><span class="small muted">My notes</span><textarea class="in" id="lb-notes" rows="3" placeholder="What I took from it, page numbers, minutes…">${esc(m.notes||"")}</textarea></label>
+    ${r.src==="mine"||r.add?`<div><span class="small muted">Traditions${r.guessed?" (Studio's guess, tap to correct)":""}</span><div class="row" style="flex-wrap:wrap;gap:4px;margin-top:4px">${all.map(t=>`<button class="chip" data-lb-tr="${attr(t)}" aria-pressed="${cur.includes(t)}">${esc(t)}</button>`).join("")}</div></div>`:""}
+    ${r.book?`<div class="row"><button class="btn sm" data-lb-star="${attr(r.book.id)}">${READ.has(r.book.id)?"⭐ On reading list":"☆ Add to reading list"}</button></div>`:""}
+    <div class="row"><button class="btn primary" data-sh="save">Save</button>${r.add?`<button class="btn" data-sh="del">Remove my addition</button>`:""}</div></div>`,
+  { save: () => { const tr = [...document.querySelectorAll("#overlay [data-lb-tr][aria-pressed=true]")].map(b=>b.dataset.lbTr);
+      const p = {done:v("lb-done"), date:v("lb-date"), notes:v("lb-notes")}; if(r.src==="mine" && !r.add) p.trads = tr;
+      saveMeta("lib", k, p); if(r.add) saveMeta("libitem", r.add, {st:tr}); closeOverlay(true); render(); toast("Saved"); },
+    del: () => { saveMeta("libitem", r.add, {deleted:true}); closeOverlay(true); render(); toast("Removed"); } }); }
+function lbAdd(){ const all = LB.order.length?LB.order:LB_TR.map(x=>x[0]);
+  openSheet("Add to your library", `<div class="stack-s"><label><span class="small muted">Title</span><input class="in" id="la-t" autofocus></label>
+    <label><span class="small muted">Link (archive.org, Drive, YouTube…)</span><input class="in" id="la-u" type="url" placeholder="https://"></label>
+    <label><span class="small muted">Author or maker</span><input class="in" id="la-a"></label>
+    <label><span class="small muted">Type</span><select class="in" id="la-ty">${["Book","Film","Craft study","Thesis","Treatise","Paper","Audio","My eBook","My printed book"].map(t=>`<option>${t}</option>`).join("")}</select></label>
+    <div><span class="small muted">Traditions</span><div class="row" style="flex-wrap:wrap;gap:4px;margin-top:4px">${all.map(t=>`<button class="chip" data-lb-tr="${attr(t)}" aria-pressed="false">${esc(t)}</button>`).join("")}</div></div>
+    <label><span class="small muted">Short note</span><input class="in" id="la-n"></label>
+    <div class="row"><button class="btn primary" data-sh="add">Add</button></div></div>`,
+  { add: () => { const t = v("la-t"); if(!t){ toast("Add a title first"); return; } const u = v("la-u");
+      const tr = [...document.querySelectorAll("#overlay [data-lb-tr][aria-pressed=true]")].map(b=>b.dataset.lbTr);
+      const id = "L"+Date.now().toString(36); const ty = v("la-ty");
+      saveMeta("libitem", id, {t, url:u, a:v("la-a"), ty, ac:/archive\.org/.test(u)?(ty==="Film"?"Watch":"Free"):(u?"Link":"Shelf"), st:tr.length?tr:lbGuess(t), n:v("la-n")}); closeOverlay(true); render(); toast("Added to your library"); } }); }
+document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-lb-chip],[data-lb-tog],[data-lb-done],[data-lb-edit],[data-lb-add],[data-lb-more],[data-lb-tr]"); if(!t) return;
+  if(t.hasAttribute("data-lb-tr")){ e.preventDefault(); t.setAttribute("aria-pressed", t.getAttribute("aria-pressed")==="true"?"false":"true"); return; }
+  if(t.hasAttribute("data-lb-more")){ S.ui.lbN = (S.ui.lbN||80)+80; const el = document.getElementById("lblist"); if(el) el.innerHTML = lbList(); return; }
+  if(t.hasAttribute("data-lb-add")) return lbAdd();
+  if(t.hasAttribute("data-lb-edit")) return lbEdit(t.dataset.lbEdit);
+  if(t.hasAttribute("data-lb-done")){ const k = t.dataset.lbDone; const m = getMeta("lib",k); saveMeta("lib", k, m.done?{done:false}:{done:true, date:m.date||todayISO()}); toast(m.done?"Marked not studied":"Marked studied today"); render(); return; }
+  if(t.hasAttribute("data-lb-tog")){ const k = t.dataset.lbTog; S.ui[k] = !S.ui[k]; S.ui.lbN = 80; render(); return; }
+  const k = t.dataset.lbChip; S.ui[k] = S.ui[k]===t.dataset.v ? "" : t.dataset.v; if(k==="lbSrc"){ S.ui.lbTy = ""; S.ui.lbA = ""; S.ui.lbM = ""; S.ui.lbC = ""; S.ui.lbP = ""; } S.ui.lbN = 80; render(); });
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-lb-star]"); if(!b) return; const on = READ.toggle(b.dataset.lbStar); b.textContent = on ? "⭐ On reading list" : "☆ Add to reading list"; renderPending = true; });
+document.addEventListener("change", e => { const t = e.target; if(!t.matches || !t.matches("[data-lb-sel]")) return; S.ui[t.dataset.lbSel] = t.value; S.ui.lbN = 80; render(); });
+document.addEventListener("input", e => { const t = e.target; if(!t.matches || !t.matches("[data-lb-q]")) return; S.ui.lbQ = t.value; S.ui.lbN = 80; const el = document.getElementById("lblist"); if(el) el.innerHTML = lbList(); });
+{ const g = NAV.find(g=>g[0]==="myBooksG"); if(g){ g[1] = "Library"; g[2] = ["lib"]; } SUBLABEL.lib = "Library"; }
+VIEWS.mybooks = () => { S.ui.tab = "lib"; return VIEWS.lib(); };
+{ const st = document.createElement("style"); st.textContent = `.lbrow{align-items:flex-start;gap:10px}.lbtick{width:28px;height:28px;min-width:28px;border:2px solid var(--line,#ccc);border-radius:7px;font-weight:700;color:#fff!important;margin-top:2px}.chips.lbwrap{flex-wrap:wrap;overflow:visible}.lbtick[aria-pressed=true]{background:var(--accent,#2C6E6A);border-color:var(--accent,#2C6E6A)}.lbdone .t{color:var(--muted,#777)}.lbtrs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.lbtr{font-size:.72rem;padding:1px 8px}.lbtr.active{background:#F3E3C3;color:#7A4E00}.lbnote{margin-top:4px;color:var(--ink-2,#444);font-style:italic}.lbmine{margin-top:4px;color:var(--accent,#2C6E6A)}.lbfocus{background:#FBF1DC;border-radius:10px;padding:8px 12px;font-size:.92rem}.lbfilters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.lbfilters .in{min-width:0;padding-left:8px;padding-right:4px;font-size:.85rem}@media(max-width:420px){.lbfilters{grid-template-columns:1fr 1fr}.lbfilters select:first-child{grid-column:1/-1}}`; document.head.appendChild(st); }
+
 /* workshop sheet: books on the same art form */
 { const _sw = sheetWorkshop; sheetWorkshop = function(id){ _sw(id); const w = IX.wsById.get(id); if(!w) return; const ev = wsEff(w);
   const fam = AFL.famOfText((ev.art||"")+" "+ev.title); if(!fam) return; if(BK.state==="idle") bkLoad();
