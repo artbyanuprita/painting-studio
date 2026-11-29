@@ -5283,6 +5283,12 @@ function rnPrint(){ const html = rnPrintHtml(); const w = window.open("", "_blan
   f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close(); setTimeout(()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ toast("Printing isn't available here"); } setTimeout(()=>f.remove(), 60000); }, 400); }
 { const _rv = rnView; rnView = function(){ const h = _rv(); const n = rnAll().length; if(!n) return h;
   return h.replace(`<section class="panel"><div class="bd" id="rnlist">`, `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-rn-print>🖨 Print or save as PDF</button><button class="btn sm" data-rn-md>⬇ Text file</button><span class="small muted" style="align-self:center">uses the notes showing below</span></div><section class="panel"><div class="bd" id="rnlist">`); }; }
+/* removed notes: hidden, never erased; listed at the bottom so she can bring one back */
+const rnRemoved = () => [...S.meta.values()].filter(m=>m.kind==="finding" && m.deleted && (m.title||m.text)).sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||""));
+{ const _rv2 = rnView; rnView = function(){ const h = _rv2(); const l = rnRemoved(); if(!l.length) return h;
+  return h + `<details class="mgrp panel" style="padding:10px 14px"><summary class="row between"><span class="small"><b>🗑 Removed notes (${l.length})</b></span><span class="small muted">tap to open</span></summary>
+    <div class="small muted" style="margin:6px 0">Removed notes are kept here. Tap Restore to bring one back.</div><div class="list">${l.map(m=>`<div class="item"><div class="grow" style="min-width:0"><div class="t">${esc(m.title||"(untitled finding)")}</div><div class="small muted">${rnSrcLine(m)} · removed ${esc(fmtDate((m.updatedAt||"").slice(0,10)))}</div></div><button class="btn sm" data-rn-restore="${attr(m.ref)}">Restore</button></div>`).join("")}</div></details>`; }; }
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-rn-restore]"); if(!b) return; e.preventDefault(); saveMeta("finding", b.dataset.rnRestore, {deleted:false}); render(); toast("Note restored"); });
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-rn-print],[data-rn-md]"); if(!b) return; e.preventDefault();
   if(!rnFiltered().length){ toast("No notes match the filters"); return; }
   if(b.hasAttribute("data-rn-print")) rnPrint(); else offerFile(`research-notes-${todayISO()}.md`, rnMarkdown()); });
