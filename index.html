@@ -5101,7 +5101,7 @@ const RN_OR = ["My own","AI-assisted"];
 const RN_PJ = {B:"51 Artforms Book",M:"Materials research",S:"30-day study plans"};
 const rnAll = () => [...S.meta.values()].filter(m=>m.kind==="finding" && !m.deleted && (m.title||m.text));
 const rnFor = k => rnAll().filter(m=>m.parent===k);
-const rnSrcTitle = k => { if(!k) return ""; const r = lbRows().find(x=>x.k===k); return r ? r.t : ""; };
+let rnSrcTitle = k => { if(!k) return ""; const r = lbRows().find(x=>x.k===k); return r ? r.t : ""; };
 function rnSearchText(m){ return [m.title, m.text, m.keywords, m.topic, m.limits, m.loc, (m.trads||[]).join(" "), m.ev, rnSrcTitle(m.parent)].join(" ").toLowerCase(); }
 function rnFiltered(){ const U = S.ui; const q = (U.rnQ||"").toLowerCase().trim(); const words = q.split(/\s+/).filter(Boolean);
   return rnAll().filter(m=>(!U.rnT || (m.trads||[]).includes(U.rnT)) && (!U.rnE || m.ev===U.rnE) && (!U.rnS || (m.st||"Not checked")===U.rnS) && (!U.rnO || (m.origin||"My own")===U.rnO)
@@ -5145,7 +5145,7 @@ function rnEdit(id, parent){ const m = id ? getMeta("finding", id) : {parent:par
   { save: () => { const title = v("rn-title"), text = v("rn-text"); if(!title && !text){ toast("Write a title or a finding first"); return; }
       const trads = [...document.querySelectorAll("#overlay [data-lb-tr][aria-pressed=true]")].map(b=>b.dataset.lbTr);
       const pj = [...document.querySelectorAll("#overlay [data-rn-pj][aria-pressed=true]")].map(b=>b.dataset.rnPj);
-      const nid = id || ("F"+Date.now().toString(36)); const p = {title, text, parent:v("rn-parent"), loc:v("rn-loc"), ev:v("rn-ev"), st:v("rn-st"), origin:v("rn-or"), pj, trads, topic:v("rn-topic"), keywords:v("rn-kw"), limits:v("rn-lim")};
+      const nid = id || (RNP.id && RNP.id.startsWith("F") ? RNP.id : "F"+Date.now().toString(36)); const p = {title, text, parent:v("rn-parent"), loc:v("rn-loc"), ev:v("rn-ev"), st:v("rn-st"), origin:v("rn-or"), pj, trads, topic:v("rn-topic"), keywords:v("rn-kw"), limits:v("rn-lim")};
       if(!id) p.created = nowISO(); saveMeta("finding", nid, p); closeOverlay(true); render(); toast(id?"Note saved":"Research note added"); },
     del: () => { saveMeta("finding", id, {deleted:true}); closeOverlay(true); render(); toast("Note removed"); } }); }
 /* Library: a Resources / Research notes switch at the top */
@@ -5169,6 +5169,122 @@ document.addEventListener("click", e => { const t = e.target.closest && e.target
 document.addEventListener("change", e => { const t = e.target; if(!t.matches || !t.matches("[data-rn-sel]")) return; S.ui[t.dataset.rnSel] = t.value; render(); });
 document.addEventListener("input", e => { const t = e.target; if(!t.matches || !t.matches("[data-rn-q]")) return; S.ui.rnQ = t.value; const el = document.getElementById("rnlist"); if(el) el.innerHTML = rnList(); });
 { const st = document.createElement("style"); st.textContent = `.rnpills{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.rnpills .pill{font-size:.72rem;padding:1px 8px}.rnpills .pill.done{background:#DDEFE3;color:#1F5E3A}.rnpills .pill.active{background:#FBEBCF;color:#7A4E00}.rnai{background:#E6E3F5!important;color:#463A8A!important}.rntext{margin-top:4px;color:var(--ink-2,#444)}.rncount{align-self:center;white-space:nowrap}.rncard{border-left:3px solid var(--line,#ddd);padding-left:10px}`; document.head.appendChild(st); }
+/* ============ Research notes, part 2 (29 Nov 2026): workshops and paintings as sources, one search across
+   all Studio notes, notes on chapter and art-form pages, photos on notes, print / text export. */
+/* sources beyond the Library: "ws:<workshop id>" and "pt:<painting id>" */
+function rnSrcInfo(k){ if(!k) return null;
+  if(k.startsWith("ws:")){ const w = IX.wsById.get(k.slice(3)); if(!w) return {t:"Workshop (not found)", ic:"🎓", kind:"ws"}; const e = wsEff(w); return {t:e.title+(e.teacher?` (${e.teacher})`:""), ic:"🎓", kind:"ws", trText:(e.art||"")+" "+e.title}; }
+  if(k.startsWith("pt:")){ const p = S.paintings.get(k.slice(3)); return {t:p?`${p.id} · ${p.title}`:"Painting (not found)", ic:"🖌", kind:"pt", trText:p?(p.artForm+" "+p.tradition+" "+p.title):""}; }
+  const r = lbRows().find(x=>x.k===k); return r ? {t:r.t, ic:LB_IC[r.ty]||"📘", kind:"lib", st:r.st} : {t:"Source (not found)", ic:"📘", kind:"lib"}; }
+rnSrcTitle = k => { const i = rnSrcInfo(k); return i ? i.t : ""; };
+const rnSrcLine = m => { const i = rnSrcInfo(m.parent); return `${i?`${i.ic} ${esc(i.t)}`:"No source: standalone note"}${m.loc?` · ${esc(m.loc)}`:""}`; };
+const rnPhotoStrip = m => (m.photos||[]).length ? `<div class="rnphotos">${m.photos.map(a=>`<img src="/_blob/${attr(a)}" alt="" loading="lazy">`).join("")}</div>` : "";
+rnCard = function(m, showSrc=true){ const st = m.st||"Not checked"; const ai = (m.origin||"My own")==="AI-assisted";
+  return `<div class="item click rncard${st==="Rejected"?" lbdone":""}" data-rn-open="${attr(m.ref)}" style="display:block">
+    <div class="t">${esc(m.title||"(untitled finding)")}</div>
+    <div class="rnpills"><span class="pill">${esc(m.ev||"No evidence type")}</span><span class="pill ${rnStCls(st)}">${esc(st)}</span>${ai?`<span class="pill rnai">AI-assisted</span>`:""}</div>
+    ${showSrc?`<div class="small muted">${rnSrcLine(m)}</div>`:m.loc?`<div class="small muted">${esc(m.loc)}</div>`:""}
+    ${m.text?`<div class="small rntext">${esc(m.text.length>220?m.text.slice(0,220)+"…":m.text)}</div>`:""}${rnPhotoStrip(m)}
+    ${(m.trads||[]).length?`<div class="lbtrs">${m.trads.map(t=>`<span class="pill lbtr">${esc(t)}</span>`).join("")}</div>`:""}</div>`; };
+/* the note form: Library, workshops and paintings in the source list; photos */
+const RNP = {id:"", photos:[]};
+{ const _re = rnEdit; rnEdit = function(id, parent){
+  const nid = id || ("F"+Date.now().toString(36)); RNP.id = nid; RNP.photos = id ? (getMeta("finding", id).photos||[]).slice() : [];
+  let trGuess = null; if(!id && parent && !parent.startsWith("ia:") && !lbRows().some(r=>r.k===parent)){ const i = rnSrcInfo(parent); trGuess = i && i.trText ? lbGuess(i.trText).slice(0,1) : []; }
+  _re(id, parent);
+  if(trGuess) document.querySelectorAll("#overlay [data-lb-tr]").forEach(b=>b.setAttribute("aria-pressed", trGuess.includes(b.dataset.lbTr)));
+  const sel = document.getElementById("rn-parent"); if(sel){ const cur = id ? getMeta("finding", id).parent||"" : parent||"";
+    const ws = IX.wsList.map(w=>["ws:"+w.id, wsEff(w).title+(wsEff(w).teacher?` (${wsEff(w).teacher})`:"")]).sort((a,b)=>a[1].localeCompare(b[1]));
+    const ps = paintingsArr().map(p=>["pt:"+p.id, `${p.id} · ${p.title}`]);
+    const lib = lbRows().slice().sort((a,b)=>a.t.localeCompare(b.t)).map(r=>[r.k, r.t]);
+    const o = (l) => l.map(([k,t])=>`<option value="${attr(k)}"${k===cur?" selected":""}>${esc(t.length>70?t.slice(0,70)+"…":t)}</option>`).join("");
+    sel.innerHTML = `<option value="">None: standalone note</option><optgroup label="Library">${o(lib)}</optgroup><optgroup label="Workshops and classes">${o(ws)}</optgroup><optgroup label="My paintings">${o(ps)}</optgroup>`; }
+  const loc = document.getElementById("rn-loc"); if(loc){ const d = document.createElement("div"); d.id = "rn-ph"; d.innerHTML = rnPhotoEditor(); loc.closest("label").after(d); } }; }
+function rnPhotoEditor(){ return `<span class="small muted">Photos</span><div class="rnphotos edit">${RNP.photos.map((a,i)=>`<span class="rnph"><img src="/_blob/${attr(a)}" alt=""><button class="icon-btn" data-rn-phx="${i}" aria-label="Remove photo">×</button></span>`).join("")}
+  ${RNP.photos.length<4?`<label class="btn sm rnphadd">＋ Photo<input type="file" accept="image/*" data-rn-photo hidden></label>`:""}</div>`; }
+document.addEventListener("change", async e => { const t = e.target; if(!t.matches || !t.matches("[data-rn-photo]")) return; const f = t.files && t.files[0]; t.value = ""; if(!f) return;
+  if(!S.assets){ toast("Photo storage isn't connected. Sign in and try again.", 4500); return; }
+  toast("Uploading photo…", 60000);
+  try{ const blob = await compressImage(f); const ty = blob.type && /^image\//.test(blob.type) ? blob.type : (f.type||"image/jpeg");
+    const res = await S.assets.upload(blob, {type: ty==="image/jpg"?"image/jpeg":ty, pid:"note:"+RNP.id, kind:"research", chapter:"", date:todayISO()});
+    RNP.photos.push(res.id); const d = document.getElementById("rn-ph"); if(d) d.innerHTML = rnPhotoEditor(); toast("Photo added. Tap Save to keep it."); }
+  catch(err){ console.error(err); toast("Upload failed. Check the connection and try again.", 5000); } });
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-rn-phx]"); if(!b) return; e.preventDefault(); RNP.photos.splice(+b.dataset.rnPhx, 1); const d = document.getElementById("rn-ph"); if(d) d.innerHTML = rnPhotoEditor(); });
+/* keep photos and the wider source list when saving */
+{ const _sm = saveMeta; saveMeta = function(kind, id, patch){ if(kind==="finding" && id===RNP.id && document.getElementById("rn-ph") && !patch.deleted) patch = {...patch, photos:RNP.photos.slice()}; return _sm(kind, id, patch); }; }
+
+/* the workshop sheet: its research notes */
+{ const _sw = sheetWorkshop; sheetWorkshop = function(id){ _sw(id); const sh = document.querySelector("#overlay .sheet .sh"); if(!sh) return; const l = rnFor("ws:"+id);
+  const d = document.createElement("div"); d.className = "stack-s"; d.style.margin = "4px 0 10px";
+  d.innerHTML = `<div class="row between"><b class="small">🔬 Research notes (${l.length})</b><button class="btn sm" data-rn-new="ws:${attr(id)}">＋ Research note</button></div>${l.length?`<div class="list">${l.map(m=>rnCard(m,false)).join("")}</div>`:""}`;
+  const after = sh.nextElementSibling && sh.nextElementSibling.classList.contains("row") ? sh.nextElementSibling : sh; after.after(d); }; }
+/* the painting's Research section: experiments and observations from this painting */
+{ const _vw = viewWorkspace; viewWorkspace = function(p){ const h = _vw(p); if(S.ui.wsSec!=="research") return h; const l = rnFor("pt:"+p.id);
+  const box = `<section class="panel"><div class="hd"><h2>🔬 Research notes</h2><button class="btn sm" data-rn-new="pt:${attr(p.id)}">＋ Research note</button></div><div class="bd">${l.length?`<div class="list">${l.map(m=>rnCard(m,false)).join("")}</div>`:`<div class="small muted">Record experiments and observations from this painting, such as a ground trial or a pigment test. They also show in Library › Research notes.</div>`}</div></section>`;
+  const i = h.lastIndexOf("</div>"); return i>0 ? h.slice(0,i)+box+h.slice(i) : h+box; }; }
+
+/* notes on a chapter page and an art form's page */
+function rnForTrad(tr, extraParents){ return rnAll().filter(m=>(m.st||"")!=="Rejected" && ((m.trads||[]).includes(tr) || (extraParents && extraParents.has(m.parent)))); }
+function rnBlock(list, tr){ return `<div class="chsrc"><div class="row between" style="margin:12px 0 4px"><b class="small">🔬 Research notes (${list.length})</b><button class="btn sm" data-rn-trad="${attr(tr)}">See in Library</button></div>
+  ${list.length?`<div class="list">${list.slice(0,30).map(m=>rnCard(m)).join("")}</div>${list.length>30?`<div class="small muted">and ${list.length-30} more in Library › Research notes</div>`:""}`:`<div class="small muted">No research notes for ${esc(tr)} yet.</div>`}</div>`; }
+{ const _cs = chSourcesHtml; chSourcesHtml = function(src){ const h = _cs(src); if(!src.tr) return h;
+  const ch = S.ui.bookSel; const ps = new Set(paintingsArr().filter(p=>p.book && ch && norm(p.bookChapter).trim()===norm(ch)).map(p=>"pt:"+p.id));
+  return h + rnBlock(rnForTrad(src.tr, ps), src.tr); }; }
+{ const _sf = sheetFam; sheetFam = function(fam){ _sf(fam); const tr = lbGuess(fam)[0]; if(!tr) return; const sh = document.querySelector("#overlay .sheet"); if(!sh) return;
+  const d = document.createElement("div"); d.innerHTML = rnBlock(rnForTrad(tr), tr); sh.appendChild(d); }; }
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-rn-trad]"); if(!b) return; e.preventDefault(); e.stopPropagation(); closeOverlay(true);
+  Object.assign(S.ui, {rnMode:"1", rnT:b.dataset.rnTrad, rnE:"", rnS:"", rnO:"", rnP:"", rnQ:""}); go("lib"); }, true);
+
+/* one search across the notes already in Studio (read-only; each opens in its own place) */
+const RN_PF = [["notes","Notes","overview"],["preparation","Surface and ground preparation","materials"],["techniques","Techniques","materials"],["culturalContext","Cultural context","research"],["researchNotes","Research notes","research"],["processNotes","Process notes","research"],["challenges","Challenges","reflection"],["lessons","Lessons learned","reflection"],["reflections","Personal reflections","reflection"]];
+function rnOther(q){ const words = norm(q).split(/\s+/).filter(Boolean); if(!words.length || q.trim().length<2) return [];
+  const hit = t => { const n = norm(t||""); return words.every(w=>n.includes(w)); };
+  const snip = t => { const s = String(t||""); const n = norm(s); const i = n.indexOf(words[0]); return (i>40?"…":"")+s.slice(Math.max(0,i-40), i+120)+(s.length>i+120?"…":""); };
+  const out = [];
+  for(const p of paintingsArr()) for(const [f,l,sec] of RN_PF) if(p[f] && hit(p[f])) out.push({where:"Painting", t:`${p.id} · ${p.title}`, sub:l, s:snip(p[f]), attrs:`data-act="open-ws" data-id="${attr(p.id)}" data-sec="${sec}"`});
+  for(const m of S.meta.values()){ if(!m.notes && m.kind!=="artform") continue;
+    if(m.kind==="workshop" && hit(m.notes)){ const w = IX.wsById.get(m.ref); out.push({where:"Workshop notes", t:w?wsEff(w).title:m.ref, sub:w&&wsEff(w).teacher||"", s:snip(m.notes), attrs:`data-ws-open="${attr(m.ref)}"`}); }
+    else if(m.kind==="teacher" && hit(m.notes)) out.push({where:"Teacher notes", t:m.name||m.ref, sub:"", s:snip(m.notes), attrs:`data-teacher="${attr(m.name||m.ref)}"`});
+    else if(m.kind==="theme" && hit(m.notes)){ const th = IX.themeList.find(x=>x.id===m.ref); out.push({where:"Theme notes", t:th?th.name:m.ref, sub:"", s:snip(m.notes), attrs:`data-theme-jump="${attr(m.ref)}"`}); }
+    else if(m.kind==="element" && hit(m.notes)) out.push({where:"Element notes", t:String(m.ref).split("|").join(" · "), sub:"", s:snip(m.notes), attrs:""});
+    else if(m.kind==="lib" && hit(m.notes)) out.push({where:"Library quick note", t:rnSrcTitle(m.ref), sub:"", s:snip(m.notes), attrs:`data-lb-edit="${attr(m.ref)}"`});
+    else if(m.kind==="artform"){ const a = IX.afById.get(m.ref); for(const k of ["materials","technique","history","research","themes"]) if(m[k] && hit(m[k])) out.push({where:"Art form notes", t:a?a.name:m.ref, sub:k, s:snip(m[k]), attrs:`data-af="${attr(m.ref)}"`}); } }
+  const T = S.ref.journal; if(T) for(const d of S.journals.values()) for(const s of T.sections) for(const qq of s.questions){ const a = (d.answers||{})[qq.field]; if(a && hit(a)) out.push({where:"Chapter journal", t:d.title, sub:`${s.n}. ${s.title}`, s:snip(a), attrs:`data-jopen="${attr(d.title)}"`}); }
+  return out; }
+{ const _rl = rnList; rnList = function(){ const h = _rl(); const q = S.ui.rnQ||""; if(q.trim().length<2) return h; const o = rnOther(q); if(!o.length) return h;
+  const by = {}; for(const x of o) (by[x.where] = by[x.where] || []).push(x);
+  return h + `<div class="rnother"><div class="small" style="margin:14px 0 4px"><b>Also in your Studio notes (${o.length})</b> <span class="muted">· tap one to open it where it lives</span></div>
+    ${Object.entries(by).map(([w,l])=>`<div class="cap" style="margin:8px 0 2px">${esc(w)} · ${l.length}</div><div class="list">${l.slice(0,25).map(x=>`<div class="item click" ${x.attrs} style="display:block"><div class="t">${esc(x.t)}</div>${x.sub?`<div class="small muted">${esc(x.sub)}</div>`:""}<div class="small rntext">${esc(x.s)}</div></div>`).join("")}</div>`).join("")}</div>`; }; }
+
+/* print / PDF and text export of the notes now showing */
+function rnExportList(){ return rnFiltered().slice().sort((a,b)=>((a.trads||[])[0]||"~").localeCompare((b.trads||[])[0]||"~") || (a.title||"").localeCompare(b.title||"")); }
+function rnFilterLine(){ const U = S.ui; return [U.rnQ&&`search "${U.rnQ}"`, U.rnT, U.rnE, U.rnS, U.rnO, U.rnP&&RN_PJ[U.rnP]].filter(Boolean).join(" · ") || "all notes"; }
+function rnMarkdown(){ const l = rnExportList(); const out = [`# Research notes`, ``, `Exported from Indian Painting Studio on ${fmtDate(todayISO())} · ${rnFilterLine()} · ${l.length} ${l.length===1?"note":"notes"}`, ``];
+  for(const m of l){ out.push(`## ${m.title||"(untitled finding)"}`, ``);
+    const f = [["Source", rnSrcTitle(m.parent)||"Standalone note"], ["Page or timestamp", m.loc], ["Evidence", m.ev||"Not set"], ["Status", m.st||"Not checked"], ["Who wrote it", m.origin||"My own"], ["Projects", (m.pj||[]).map(k=>RN_PJ[k]).join(", ")], ["Traditions", (m.trads||[]).join(", ")], ["Research topic", m.topic], ["Keywords", m.keywords], ["Photos", (m.photos||[]).length ? `${m.photos.length} in Studio` : ""], ["Note ID", m.ref], ["Created", m.created ? fmtDate(m.created.slice(0,10)) : ""], ["Last changed", m.updatedAt ? fmtDate(m.updatedAt.slice(0,10)) : ""]];
+    for(const [k,x] of f) if(x) out.push(`- **${k}:** ${x}`);
+    if(m.text) out.push(``, m.text); if(m.limits) out.push(``, `**Contradictions or limitations:** ${m.limits}`); out.push(``); }
+  return out.join("\n"); }
+function rnPrintHtml(){ const l = rnExportList(); const e = esc;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Research notes ${e(todayISO())}</title><style>
+  @page{margin:18mm}body{font:12pt/1.5 Georgia,"Times New Roman",serif;color:#1d1d1d;max-width:720px;margin:0 auto;padding:16px}
+  h1{font-size:20pt;margin:0 0 4px}h2{font-size:14pt;margin:0 0 6px}.lead{font-size:11pt;color:#555;margin-bottom:18px}
+  .n{break-inside:avoid;page-break-inside:avoid;border-top:1px solid #ccc;padding:12px 0}dl{display:grid;grid-template-columns:150px 1fr;gap:2px 10px;margin:0 0 8px;font-size:11pt}dt{color:#555}dd{margin:0}
+  .tx{white-space:pre-wrap}.lim{white-space:pre-wrap;margin-top:6px}.tag{display:inline-block;border:1px solid #999;border-radius:10px;padding:0 8px;font-size:10pt;margin-right:4px}</style></head><body>
+  <h1>Research notes</h1><div class="lead">Indian Painting Studio · ${e(fmtDate(todayISO()))} · ${e(rnFilterLine())} · ${l.length} ${l.length===1?"note":"notes"}</div>
+  ${l.map(m=>`<div class="n"><h2>${e(m.title||"(untitled finding)")}</h2><div style="margin-bottom:6px"><span class="tag">${e(m.ev||"Evidence not set")}</span><span class="tag">${e(m.st||"Not checked")}</span><span class="tag">${e(m.origin||"My own")}</span></div>
+    <dl><dt>Source</dt><dd>${e(rnSrcTitle(m.parent)||"Standalone note")}${m.loc?` · ${e(m.loc)}`:""}</dd>${(m.trads||[]).length?`<dt>Traditions</dt><dd>${e(m.trads.join(", "))}</dd>`:""}${(m.pj||[]).length?`<dt>Projects</dt><dd>${e(m.pj.map(k=>RN_PJ[k]).join(", "))}</dd>`:""}${m.topic?`<dt>Research topic</dt><dd>${e(m.topic)}</dd>`:""}${m.keywords?`<dt>Keywords</dt><dd>${e(m.keywords)}</dd>`:""}${(m.photos||[]).length?`<dt>Photos</dt><dd>${m.photos.length} in Studio</dd>`:""}</dl>
+    ${m.text?`<div class="tx">${e(m.text)}</div>`:""}${m.limits?`<div class="lim"><b>Contradictions or limitations:</b> ${e(m.limits)}</div>`:""}</div>`).join("")}</body></html>`; }
+function rnPrint(){ const html = rnPrintHtml(); const w = window.open("", "_blank");
+  if(w){ w.document.open(); w.document.write(html); w.document.close(); setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} }, 400); return; }
+  const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.appendChild(f);
+  f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close(); setTimeout(()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ toast("Printing isn't available here"); } setTimeout(()=>f.remove(), 60000); }, 400); }
+{ const _rv = rnView; rnView = function(){ const h = _rv(); const n = rnAll().length; if(!n) return h;
+  return h.replace(`<section class="panel"><div class="bd" id="rnlist">`, `<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-rn-print>🖨 Print or save as PDF</button><button class="btn sm" data-rn-md>⬇ Text file</button><span class="small muted" style="align-self:center">uses the notes showing below</span></div><section class="panel"><div class="bd" id="rnlist">`); }; }
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-rn-print],[data-rn-md]"); if(!b) return; e.preventDefault();
+  if(!rnFiltered().length){ toast("No notes match the filters"); return; }
+  if(b.hasAttribute("data-rn-print")) rnPrint(); else offerFile(`research-notes-${todayISO()}.md`, rnMarkdown()); });
+{ const st = document.createElement("style"); st.textContent = `.rnphotos{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.rnphotos img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line,#ddd)}.rnph{position:relative}.rnph .icon-btn{position:absolute;top:-6px;right:-6px;width:24px;height:24px;min-width:24px;padding:0;border-radius:50%;background:#fff}.rnphadd{align-self:center}.rnother .item{border-left:3px dashed var(--line,#ddd);padding-left:10px}`; document.head.appendChild(st); }
 { const st = document.createElement("style"); st.textContent = `.lbrow{align-items:flex-start;gap:10px}.lbtick{width:28px;height:28px;min-width:28px;border:2px solid var(--line,#ccc);border-radius:7px;font-weight:700;color:#fff!important;margin-top:2px}.chips.lbwrap{flex-wrap:wrap;overflow:visible}.lbtick[aria-pressed=true]{background:var(--accent,#2C6E6A);border-color:var(--accent,#2C6E6A)}.lbdone .t{color:var(--muted,#777)}.lbtrs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.lbtr{font-size:.72rem;padding:1px 8px}.lbtr.active{background:#F3E3C3;color:#7A4E00}.lbnote{margin-top:4px;color:var(--ink-2,#444);font-style:italic}.lbmine{margin-top:4px;color:var(--accent,#2C6E6A)}.lbfocus{background:#FBF1DC;border-radius:10px;padding:8px 12px;font-size:.92rem}.lbfilters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.lbfilters .in{min-width:0;padding-left:8px;padding-right:4px;font-size:.85rem}@media(max-width:420px){.lbfilters{grid-template-columns:1fr 1fr}.lbfilters select:first-child{grid-column:1/-1}}`; document.head.appendChild(st); }
 
 /* workshop sheet: books on the same art form */
