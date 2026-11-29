@@ -5093,6 +5093,82 @@ function chSourcesHtml(src){ if(!src.tr) return "";
       return `<div class="item" style="display:block"><div class="t">${r.url?`<a href="${attr(r.url)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">${t}</a>`:t}</div><div class="small muted">${[r.a, r.y, r.ty.replace(/^My /,"")].filter(Boolean).map(esc).join(" · ")}${m.date?` · studied ${esc(fmtDate(m.date))}`:""}</div>${m.notes?`<div class="small lbmine">📝 ${esc(m.notes)}</div>`:""}</div>`; }).join("")}</div>`
       : `<div class="small muted">Nothing ticked yet. Tick items as studied in Library and they gather here with your notes.</div>`}</div>`; }
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-ch-lib]"); if(!b) return; e.preventDefault(); Object.assign(S.ui, {lbSrc:"", lbT:b.dataset.chLib, lbP:"", lbTy:"", lbA:"", lbM:"", lbC:"", lbQ:"", lbStar:false, lbTodo:false, lbN:80}); go("lib"); });
+/* ============ Research notes (29 Nov 2026): many independent findings per source, or standalone
+   (artisan testimony, own experiments). Stored in the synced meta store as kind "finding". */
+const RN_EV = ["Direct quotation","Primary source","Secondary source","Artisan testimony","Personal observation","Practical experiment","Personal interpretation","Unverified hypothesis"];
+const RN_ST = ["Not checked","Verified","Needs verification","Awaiting review","Rejected"];
+const RN_OR = ["My own","AI-assisted"];
+const RN_PJ = {B:"51 Artforms Book",M:"Materials research",S:"30-day study plans"};
+const rnAll = () => [...S.meta.values()].filter(m=>m.kind==="finding" && !m.deleted && (m.title||m.text));
+const rnFor = k => rnAll().filter(m=>m.parent===k);
+const rnSrcTitle = k => { if(!k) return ""; const r = lbRows().find(x=>x.k===k); return r ? r.t : ""; };
+function rnSearchText(m){ return [m.title, m.text, m.keywords, m.topic, m.limits, m.loc, (m.trads||[]).join(" "), m.ev, rnSrcTitle(m.parent)].join(" ").toLowerCase(); }
+function rnFiltered(){ const U = S.ui; const q = (U.rnQ||"").toLowerCase().trim(); const words = q.split(/\s+/).filter(Boolean);
+  return rnAll().filter(m=>(!U.rnT || (m.trads||[]).includes(U.rnT)) && (!U.rnE || m.ev===U.rnE) && (!U.rnS || (m.st||"Not checked")===U.rnS) && (!U.rnO || (m.origin||"My own")===U.rnO)
+    && (!U.rnP || (m.pj||[]).includes(U.rnP)) && (!words.length || (t => words.every(w=>t.includes(w)))(rnSearchText(m))))
+    .sort((a,b)=>(b.updatedAt||"").localeCompare(a.updatedAt||"")); }
+const rnStCls = s => s==="Verified" ? "done" : s==="Rejected" ? "" : s==="Needs verification"||s==="Awaiting review" ? "active" : "";
+function rnCard(m, showSrc=true){ const src = rnSrcTitle(m.parent); const st = m.st||"Not checked"; const ai = (m.origin||"My own")==="AI-assisted";
+  return `<div class="item click rncard${st==="Rejected"?" lbdone":""}" data-rn-open="${attr(m.ref)}" style="display:block">
+    <div class="t">${esc(m.title||"(untitled finding)")}</div>
+    <div class="rnpills"><span class="pill">${esc(m.ev||"No evidence type")}</span><span class="pill ${rnStCls(st)}">${esc(st)}</span>${ai?`<span class="pill rnai">AI-assisted</span>`:""}</div>
+    ${showSrc?`<div class="small muted">${src?`📘 ${esc(src)}`:"No source: standalone note"}${m.loc?` · ${esc(m.loc)}`:""}</div>`:m.loc?`<div class="small muted">${esc(m.loc)}</div>`:""}
+    ${m.text?`<div class="small rntext">${esc(m.text.length>220?m.text.slice(0,220)+"…":m.text)}</div>`:""}
+    ${(m.trads||[]).length?`<div class="lbtrs">${m.trads.map(t=>`<span class="pill lbtr">${esc(t)}</span>`).join("")}</div>`:""}</div>`; }
+function rnList(){ const l = rnFiltered(); const n = rnAll().length;
+  return `<div class="small muted" style="margin:4px 0 6px">${l.length===n?`${n} research ${n===1?"note":"notes"}`:`${l.length} of ${n} notes match`}</div><div class="list">${l.map(m=>rnCard(m)).join("") || `<div class="empty">${n?"No notes match. Try fewer words or filters.":"No research notes yet. Tap <b>＋ Finding</b> for a standalone note, or ✎ on any source and <b>＋ Research note</b>."}</div>`}</div>`; }
+function rnView(){ const U = S.ui; const all = rnAll(); const trs = lbTradList().filter(t=>all.some(m=>(m.trads||[]).includes(t)));
+  const sel = (k,lab,opts) => `<select class="in" data-rn-sel="${k}" aria-label="${attr(lab)}"><option value="">${esc(lab)}</option>${opts.map(o=>`<option${U[k]===o?" selected":""}>${esc(o)}</option>`).join("")}</select>`;
+  return `<input class="in" type="search" placeholder="Search all findings: pigment, binder, place, artisan…" value="${attr(U.rnQ||"")}" data-rn-q>
+    <div class="lbfilters">${sel("rnT","All traditions",trs)}${sel("rnE","Any evidence",RN_EV)}${sel("rnS","Any status",RN_ST)}</div>
+    <div class="chips lbwrap">${Object.entries(RN_PJ).map(([k,l])=>`<button class="chip" data-rn-chip="rnP" data-v="${k}" aria-pressed="${U.rnP===k}">${l}</button>`).join("")}${RN_OR.map(o=>`<button class="chip" data-rn-chip="rnO" data-v="${attr(o)}" aria-pressed="${U.rnO===o}">${o==="AI-assisted"?"🤖 ":"✍️ "}${o}</button>`).join("")}</div>
+    <section class="panel"><div class="bd" id="rnlist">${rnList()}</div></section>`; }
+function rnEdit(id, parent){ const m = id ? getMeta("finding", id) : {parent:parent||"", trads: parent ? (lbRows().find(r=>r.k===parent)||{st:[]}).st.slice() : (lbFocus()?[lbFocus()]:[]), pj:[], st:"Not checked", origin:"My own"};
+  const srcs = lbRows().slice().sort((a,b)=>a.t.localeCompare(b.t)); const all = lbTradList(); const cur = m.trads||[];
+  const opt = (arr, v) => arr.map(o=>`<option${o===v?" selected":""}>${esc(o)}</option>`).join("");
+  openSheet(id ? "Research note" : "New research note", `<div class="stack-s">
+    <label><span class="small muted">Title</span><input class="in" id="rn-title" value="${attr(m.title||"")}" placeholder="e.g. Tamarind-seed size for the cloth ground"${id?"":" autofocus"}></label>
+    <label><span class="small muted">Finding</span><textarea class="in" id="rn-text" rows="5" placeholder="What the source says, or what you saw or were told">${esc(m.text||"")}</textarea></label>
+    <label><span class="small muted">Source</span><select class="in" id="rn-parent"><option value="">None: standalone note</option>${srcs.map(r=>`<option value="${attr(r.k)}"${r.k===m.parent?" selected":""}>${esc(r.t.length>70?r.t.slice(0,70)+"…":r.t)}</option>`).join("")}</select></label>
+    <label><span class="small muted">Page or timestamp</span><input class="in" id="rn-loc" value="${attr(m.loc||"")}" placeholder="p. 42, or 18:30"></label>
+    <div class="lbfilters" style="grid-template-columns:1fr 1fr"><label><span class="small muted">Evidence</span><select class="in" id="rn-ev"><option value="">Choose…</option>${opt(RN_EV, m.ev)}</select></label>
+      <label><span class="small muted">Status</span><select class="in" id="rn-st">${opt(RN_ST, m.st||"Not checked")}</select></label></div>
+    <label><span class="small muted">Who wrote it</span><select class="in" id="rn-or">${opt(RN_OR, m.origin||"My own")}</select></label>
+    <div><span class="small muted">Projects</span><div class="row" style="flex-wrap:wrap;gap:4px;margin-top:4px">${Object.entries(RN_PJ).map(([k,l])=>`<button class="chip" data-rn-pj="${k}" aria-pressed="${(m.pj||[]).includes(k)}">${l}</button>`).join("")}</div></div>
+    <details class="mgrp"${(m.keywords||m.limits||m.topic)?" open":""}><summary class="small" style="padding:6px 0"><b>More: traditions, keywords, limitations</b></summary><div class="stack-s" style="margin-top:6px">
+      <div><span class="small muted">Traditions</span><div class="row" style="flex-wrap:wrap;gap:4px;margin-top:4px">${all.map(t=>`<button class="chip" data-lb-tr="${attr(t)}" aria-pressed="${cur.includes(t)}">${esc(t)}</button>`).join("")}</div></div>
+      <label><span class="small muted">Research topic</span><input class="in" id="rn-topic" value="${attr(m.topic||"")}" placeholder="e.g. surface preparation"></label>
+      <label><span class="small muted">Keywords</span><input class="in" id="rn-kw" value="${attr(m.keywords||"")}" placeholder="tamarind, chalk, burnishing"></label>
+      <label><span class="small muted">Contradictions or limitations</span><textarea class="in" id="rn-lim" rows="3">${esc(m.limits||"")}</textarea></label></div></details>
+    ${id?`<div class="tiny muted">Created ${esc(fmtDate((m.created||"").slice(0,10)))} · last changed ${esc(fmtDate((m.updatedAt||"").slice(0,10)))} · ID ${esc(id)}</div>`:""}
+    <div class="row"><button class="btn primary" data-sh="save">Save</button>${id?`<button class="btn" data-sh="del">Remove note</button>`:""}</div></div>`,
+  { save: () => { const title = v("rn-title"), text = v("rn-text"); if(!title && !text){ toast("Write a title or a finding first"); return; }
+      const trads = [...document.querySelectorAll("#overlay [data-lb-tr][aria-pressed=true]")].map(b=>b.dataset.lbTr);
+      const pj = [...document.querySelectorAll("#overlay [data-rn-pj][aria-pressed=true]")].map(b=>b.dataset.rnPj);
+      const nid = id || ("F"+Date.now().toString(36)); const p = {title, text, parent:v("rn-parent"), loc:v("rn-loc"), ev:v("rn-ev"), st:v("rn-st"), origin:v("rn-or"), pj, trads, topic:v("rn-topic"), keywords:v("rn-kw"), limits:v("rn-lim")};
+      if(!id) p.created = nowISO(); saveMeta("finding", nid, p); closeOverlay(true); render(); toast(id?"Note saved":"Research note added"); },
+    del: () => { saveMeta("finding", id, {deleted:true}); closeOverlay(true); render(); toast("Note removed"); } }); }
+/* Library: a Resources / Research notes switch at the top */
+{ const _lv = VIEWS.lib; VIEWS.lib = function(){ const h = _lv(); if(!/<h2>Library<\/h2>/.test(h) || /Loading your library/.test(h)) return h; const n = rnAll().length;
+  const sw = `<div class="chips lbmode"><button class="chip" data-rn-mode="" aria-pressed="${!S.ui.rnMode}">📚 Resources</button><button class="chip" data-rn-mode="1" aria-pressed="${!!S.ui.rnMode}">🔬 Research notes${n?` (${n})`:""}</button></div>`;
+  if(!S.ui.rnMode) return h.replace(/(<button class="btn sm" data-lb-add>＋ Add<\/button><\/div>)/, `$1${sw}`);
+  return `<div class="stack"><div class="row between"><h2>Library</h2><button class="btn sm" data-rn-new>＋ Finding</button></div>${sw}${rnView()}</div>`; }; }
+/* the source's ✎ sheet: its research notes, and a button for a new one */
+{ const _le = lbEdit; lbEdit = function(k){ _le(k); const sh = document.querySelector("#overlay .sheet .stack-s"); if(!sh) return; const l = rnFor(k);
+  const d = document.createElement("div"); d.className = "stack-s"; d.style.marginTop = "6px";
+  d.innerHTML = `<div class="row between"><b class="small">🔬 Research notes (${l.length})</b><button class="btn sm" data-rn-new="${attr(k)}">＋ Research note</button></div>${l.length?`<div class="list">${l.map(m=>rnCard(m,false)).join("")}</div>`:`<div class="small muted">Keep each finding separate: one for the ground, one for the pigments, one for the history.</div>`}`;
+  sh.lastElementChild.before(d); }; }
+/* a small count on each Library row */
+{ const _lr = lbRow; lbRow = function(r){ const h = _lr(r); const n = rnFor(r.k).length; return n ? h.replace(/(<div class="small muted">[^<]*)(<\/div>)/, `$1 · <span class="rncount">🔬 ${n} ${n===1?"note":"notes"}</span>$2`) : h; }; }
+document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("[data-rn-mode],[data-rn-chip],[data-rn-new],[data-rn-open],[data-rn-pj]"); if(!t) return;
+  if(t.hasAttribute("data-rn-pj")){ e.preventDefault(); t.setAttribute("aria-pressed", t.getAttribute("aria-pressed")==="true"?"false":"true"); return; }
+  if(t.hasAttribute("data-rn-mode")){ S.ui.rnMode = t.dataset.rnMode; render(); return; }
+  if(t.hasAttribute("data-rn-new")){ e.preventDefault(); e.stopPropagation(); const k = t.dataset.rnNew||""; closeOverlay(true); rnEdit("", k); return; }
+  if(t.hasAttribute("data-rn-open")){ e.preventDefault(); e.stopPropagation(); closeOverlay(true); rnEdit(t.dataset.rnOpen); return; }
+  const k = t.dataset.rnChip; S.ui[k] = S.ui[k]===t.dataset.v ? "" : t.dataset.v; render(); }, true);
+document.addEventListener("change", e => { const t = e.target; if(!t.matches || !t.matches("[data-rn-sel]")) return; S.ui[t.dataset.rnSel] = t.value; render(); });
+document.addEventListener("input", e => { const t = e.target; if(!t.matches || !t.matches("[data-rn-q]")) return; S.ui.rnQ = t.value; const el = document.getElementById("rnlist"); if(el) el.innerHTML = rnList(); });
+{ const st = document.createElement("style"); st.textContent = `.rnpills{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}.rnpills .pill{font-size:.72rem;padding:1px 8px}.rnpills .pill.done{background:#DDEFE3;color:#1F5E3A}.rnpills .pill.active{background:#FBEBCF;color:#7A4E00}.rnai{background:#E6E3F5!important;color:#463A8A!important}.rntext{margin-top:4px;color:var(--ink-2,#444)}.rncount{align-self:center;white-space:nowrap}.rncard{border-left:3px solid var(--line,#ddd);padding-left:10px}`; document.head.appendChild(st); }
 { const st = document.createElement("style"); st.textContent = `.lbrow{align-items:flex-start;gap:10px}.lbtick{width:28px;height:28px;min-width:28px;border:2px solid var(--line,#ccc);border-radius:7px;font-weight:700;color:#fff!important;margin-top:2px}.chips.lbwrap{flex-wrap:wrap;overflow:visible}.lbtick[aria-pressed=true]{background:var(--accent,#2C6E6A);border-color:var(--accent,#2C6E6A)}.lbdone .t{color:var(--muted,#777)}.lbtrs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.lbtr{font-size:.72rem;padding:1px 8px}.lbtr.active{background:#F3E3C3;color:#7A4E00}.lbnote{margin-top:4px;color:var(--ink-2,#444);font-style:italic}.lbmine{margin-top:4px;color:var(--accent,#2C6E6A)}.lbfocus{background:#FBF1DC;border-radius:10px;padding:8px 12px;font-size:.92rem}.lbfilters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.lbfilters .in{min-width:0;padding-left:8px;padding-right:4px;font-size:.85rem}@media(max-width:420px){.lbfilters{grid-template-columns:1fr 1fr}.lbfilters select:first-child{grid-column:1/-1}}`; document.head.appendChild(st); }
 
 /* workshop sheet: books on the same art form */
