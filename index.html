@@ -462,9 +462,9 @@ details.filters[open]>summary{background:var(--surface-2)}
 .bookpick{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.bookpick .card{padding:14px}
 
 /* pigments */
-.pill.st-ok{background:var(--ok-soft);color:var(--ok)}.pill.st-warn{background:var(--warn-soft);color:var(--warn)}.pill.st-bad{background:var(--rust-soft);color:var(--rust)}.pill.st-muted{background:var(--track);color:var(--muted)}
+.pill.st-ok{background:var(--ok-soft);color:var(--ok)}.pill.st-warn{background:var(--warn-soft);color:var(--warn)}.pill.st-bad{background:var(--bad-soft);color:var(--bad)}.pill.st-muted{background:var(--track);color:var(--muted)}
 .toxic{color:var(--bad);font-weight:600}
-.compat{font-size:.88rem;padding:7px 10px;border-radius:8px;background:var(--surface-2)}.compat.c-bad{background:var(--rust-soft);color:var(--rust)}.compat.c-warn{background:var(--warn-soft);color:var(--warn)}.chapter ul{margin:4px 0 8px;padding-left:18px}
+.compat{font-size:.88rem;padding:7px 10px;border-radius:8px;background:var(--surface-2)}.compat.c-bad{background:var(--bad-soft);color:var(--bad)}.compat.c-warn{background:var(--warn-soft);color:var(--warn)}.chapter ul{margin:4px 0 8px;padding-left:18px}
 .tblwrap{overflow-x:auto;margin:6px 0 10px}.tblwrap table{font-size:.84rem;min-width:520px}.tblwrap th{text-align:left;font-weight:600;border-bottom:1px solid var(--line-strong);padding:4px 6px;vertical-align:bottom}.tblwrap td{border-bottom:1px solid var(--line);padding:5px 6px;vertical-align:top}
 .chapter h4{margin:12px 0 4px;font-size:.92rem}.chapter p{margin:0 0 8px}.chapter ol{margin:4px 0 8px;padding-left:20px}.chapter details.sub{padding-top:6px}
 .kv.small{grid-template-columns:minmax(90px,30%) minmax(0,1fr);gap:4px 10px;margin:6px 0 10px}
@@ -1163,12 +1163,34 @@ function render(){
   if(S.ui.ws && S.paintings.get(S.ui.ws)) html += viewWorkspace(S.paintings.get(S.ui.ws));
   else if(S.ui.journal){ S.ui.ws = null; html += viewJournal(S.ui.journal); }
   else { S.ui.ws = null; html += (VIEWS[S.ui.tab] || VIEWS.home)(); }
-  v.innerHTML = html; enhanceFolds(v);
+  v.innerHTML = html; enhanceFolds(v); fitChips(v);
   try{ document.documentElement.style.setProperty("--tabsh", (document.querySelector(".tabs").offsetHeight||60)+"px"); }catch(_){}
   if(render.keepScroll) window.scrollTo(0, y);
   render.keepScroll = true;
 }
 render.keepScroll = false;
+/* long chip lists (platforms, art forms): three rows plus the chosen one, then "Show all" */
+const chipsOpen = new Set();
+const WSUB_MAIN = ["platforms","timeline","artforms","records","teachers"]; /* Workshops: the other sections sit behind "More" */
+function fitChips(root){
+  const wb = root.querySelector(".chips:has(>[data-wsub])");
+  if(wb && !wb.querySelector(":scope>.chipmore")){ const cs = [...wb.querySelectorAll(":scope>[data-wsub]")]; const on = chipsOpen.has("wsub");
+    for(const k of WSUB_MAIN){ const c = cs.find(x=>x.dataset.wsub===k); if(c) wb.appendChild(c); }
+    const rest = cs.filter(c=>!WSUB_MAIN.includes(c.dataset.wsub)); for(const c of rest){ wb.appendChild(c); c.hidden = !on && c.getAttribute("aria-pressed")!=="true"; }
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip chipmore"; b.setAttribute("aria-expanded", String(on)); b.textContent = on ? "Less ▴" : "More ▾";
+    b.onclick = e => { e.stopPropagation(); on ? chipsOpen.delete("wsub") : chipsOpen.add("wsub"); b.remove(); fitChips(root); };
+    wb.appendChild(b); }
+  for(const box of root.querySelectorAll(".chips:not(.wsnav)")){
+    const cs = [...box.children].filter(x=>x.classList.contains("chip")); if(box.querySelector(":scope>.chipmore") || cs.length<=14 || !cs[0].offsetHeight) continue;
+    const key = Object.keys(cs[0].dataset)[0] || ""; const on = chipsOpen.has(key);
+    const tops = [...new Set(cs.map(c=>c.offsetTop))].sort((a,b)=>a-b); if(tops.length<=4) continue;
+    if(!on) for(const c of cs) if(c.offsetTop>tops[2] && c.getAttribute("aria-pressed")!=="true") c.hidden = true;
+    const b = document.createElement("button"); b.type = "button"; b.className = "chip chipmore"; b.setAttribute("aria-expanded", String(on));
+    b.textContent = on ? "Show fewer ▴" : `Show all ${cs.length} ▾`;
+    b.onclick = e => { e.stopPropagation(); on ? chipsOpen.delete(key) : chipsOpen.add(key); for(const c of cs) c.hidden = false; b.remove(); fitChips(box.parentElement); };
+    box.appendChild(b);
+  }
+}
 function renderPeriod(){
   const m = periodMonths(); const band = $("#periodband"); band.hidden = !!S.ui.ws || S.ui.tab!=="home";
   const shortP = (a,b) => { const f = x => new Date(x+"-01T00:00").toLocaleString("en-US",{month:"short"}); return a.slice(0,4)===b.slice(0,4) ? `${f(a)} – ${f(b)} ${a.slice(0,4)}` : `${f(a)} ${a.slice(0,4)} – ${f(b)} ${b.slice(0,4)}`; };
@@ -3174,10 +3196,11 @@ function drawTabs(){
   const el = $("#tabs"); if(!el) return;
   S.ui.lastSub = S.ui.lastSub || {};
   const cur = navGroup(S.ui.tab); if(cur) S.ui.lastSub[cur[0]] = S.ui.tab;
-  const main = NAV.map(([k,l,subs])=>`<button class="tab grp" type="button" data-tab="${S.ui.lastSub[k]||subs[0]}" aria-current="${cur&&cur[0]===k?"page":"false"}">${l}</button>`).join("")
+  if(cur) document.documentElement.dataset.sec = cur[0]; else delete document.documentElement.dataset.sec; /* each main tab has its own colour */
+  const main = NAV.map(([k,l,subs])=>`<button class="tab grp" type="button" data-g="${k}" data-tab="${S.ui.lastSub[k]||subs[0]}" aria-current="${cur&&cur[0]===k?"page":"false"}">${l}</button>`).join("")
     + `<button class="tab search" type="button" data-tab="search" aria-label="Search" title="Search" aria-current="${S.ui.tab==="search"?"page":"false"}">${ICON.search}<span>Search</span></button>`
     + `<button class="tab search settings" type="button" data-tab="settings" aria-label="Settings" title="Settings" aria-current="${S.ui.tab==="settings"?"page":"false"}">${ICON.gear}<span>Settings</span></button>`;
-  const sub = cur && cur[2].length>1 ? `<div class="subtabs">${cur[2].map(k=>`<button class="tab sub" type="button" data-tab="${k}" aria-current="${S.ui.tab===k?"page":"false"}">${esc(SUBLABEL[k]||k)}</button>`).join("")}</div>` : "";
+  const sub = cur && cur[2].length>1 ? `<div class="subtabs">${cur[2].map(k=>`<button class="tab sub" type="button" data-tab="${k}" aria-current="${S.ui.tab===k?"page":"false"}">${esc(SUBLABEL[k]||k).replace("Theme Reference",'Theme<span class="lg"> Reference</span><span class="sm">s</span>').replace("Courses &amp; classes",'Courses<span class="lg"> &amp; classes</span>')}</button>`).join("")}</div>` : "";
   el.innerHTML = `<div class="maintabs">${main}</div>${sub}`;
 }
 
@@ -4268,9 +4291,10 @@ document.addEventListener("click", e => { const t = e.target; let el;
     .chips:has(>[data-wsub])::-webkit-scrollbar,.chips:has(>[data-tlp])::-webkit-scrollbar{display:none}
     .chips:has(>[data-wsub]) .chip,.chips:has(>[data-tlp]) .chip{flex:none;white-space:nowrap;padding:4px 10px;font-size:.8rem;min-height:0;border-color:transparent;background:rgba(255,255,255,.7)}
     [data-uv-add]{min-height:30px;padding:4px 11px;font-size:.82rem}
-    /* sub-tabs (Workshops, Art form progress, Recordings…) in one row you swipe; title on one line */
-    #tabs .subtabs{flex-wrap:nowrap!important;overflow-x:auto!important;gap:4px!important;margin-top:5px;padding-top:5px}
-    #tabs .tab.sub{flex:none;white-space:nowrap;padding:4px 10px;font-size:.84rem}
+    /* sub-tabs (Workshops, Art form progress, Recordings…) all on screen, wrapped into short rows, no swiping (22 Dec 2026); title on one line */
+    #tabs .subtabs{flex-wrap:wrap!important;overflow:visible!important;gap:4px!important;margin-top:5px;padding-top:5px}
+    #tabs .tab.sub{flex:1 1 auto;text-align:center;white-space:nowrap;padding:5px 6px;font-size:.78rem}
+    #tabs .tab.sub:not([aria-current="page"]){background:var(--surface);border-color:var(--line)}
     .brand h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .qadd{flex-wrap:nowrap;gap:6px}.qadd .qlong{display:none}.qadd .btn{flex:1 1 0;min-width:0;justify-content:center;white-space:nowrap;padding:5px 8px;font-size:.84rem}
   }`;
@@ -5718,6 +5742,26 @@ boot();
 .rkbtn{display:flex;align-items:center;gap:8px;width:100%;justify-content:center;margin:0 0 12px;padding:10px 14px;border-radius:12px;border:0;background:#A23A28;color:#F4EBD6;font:600 .9rem inherit;cursor:pointer}
 .rkmiss{font-size:.8rem;opacity:.7;margin:0 0 10px}
 .rkchip{border:0;background:none;color:#A23A28;font-weight:700;font-size:.78rem;padding:0 4px;cursor:pointer}
+/* one colour for each main tab (22 Dec 2026): Today vermilion, Paintings indigo, Learning leaf green, Inventory ochre, 51 Artforms lac pink, Library peacock, Outreach violet */
+:root[data-sec="today"],#tabs [data-g="today"]{--g:#B4321B}:root[data-sec="paint"],#tabs [data-g="paint"]{--g:#2F3B9A}:root[data-sec="learnG"],#tabs [data-g="learnG"]{--g:#1F6B45}:root[data-sec="invG"],#tabs [data-g="invG"]{--g:#8A5A00}:root[data-sec="bookG"],#tabs [data-g="bookG"]{--g:#A3245C}:root[data-sec="myBooksG"],#tabs [data-g="myBooksG"]{--g:#0B5C86}:root[data-sec="outG"],#tabs [data-g="outG"]{--g:#5B3A8C}
+:root[data-sec][data-sec][data-sec][data-sec]{--rust:var(--g);--rust-ink:#fff;--rust-soft:color-mix(in srgb,var(--g) 18%,#fff);--rust-line:color-mix(in srgb,var(--g) 45%,#fff);--bg:color-mix(in srgb,var(--g) 13%,#fff);--surface-2:color-mix(in srgb,var(--g) 8%,#fff);--line:color-mix(in srgb,var(--g) 24%,#fff);--line-strong:color-mix(in srgb,var(--g) 34%,#fff);--track:color-mix(in srgb,var(--g) 13%,#fff);--band:color-mix(in srgb,var(--g) 82%,#000);--band-ink:#fff;--band-muted:color-mix(in srgb,var(--g) 30%,#fff)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"])[data-sec="today"],:root:not([data-theme="light"]) #tabs [data-g="today"]{--g:#F08A6C}:root:not([data-theme="light"])[data-sec="paint"],:root:not([data-theme="light"]) #tabs [data-g="paint"]{--g:#9DA8F5}:root:not([data-theme="light"])[data-sec="learnG"],:root:not([data-theme="light"]) #tabs [data-g="learnG"]{--g:#7CC79B}:root:not([data-theme="light"])[data-sec="invG"],:root:not([data-theme="light"]) #tabs [data-g="invG"]{--g:#E3B04B}:root:not([data-theme="light"])[data-sec="bookG"],:root:not([data-theme="light"]) #tabs [data-g="bookG"]{--g:#F08DB4}:root:not([data-theme="light"])[data-sec="myBooksG"],:root:not([data-theme="light"]) #tabs [data-g="myBooksG"]{--g:#74BDE6}:root:not([data-theme="light"])[data-sec="outG"],:root:not([data-theme="light"]) #tabs [data-g="outG"]{--g:#BDA0EA}
+:root[data-sec][data-sec][data-sec][data-sec]:not([data-theme="light"]){--rust:var(--g);--rust-ink:#1C1816;--rust-soft:color-mix(in srgb,var(--g) 20%,#1C1816);--rust-line:color-mix(in srgb,var(--g) 50%,#1C1816);--bg:color-mix(in srgb,var(--g) 11%,#171412);--surface-2:color-mix(in srgb,var(--g) 11%,#25201D);--line:color-mix(in srgb,var(--g) 18%,#25201D);--line-strong:color-mix(in srgb,var(--g) 32%,#25201D);--track:color-mix(in srgb,var(--g) 16%,#25201D);--band:color-mix(in srgb,var(--g) 42%,#120F0E);--band-ink:#FFF8F0;--band-muted:#BFB0A0}}
+:root[data-theme="dark"][data-sec="today"],:root[data-theme="dark"] #tabs [data-g="today"]{--g:#F08A6C}:root[data-theme="dark"][data-sec="paint"],:root[data-theme="dark"] #tabs [data-g="paint"]{--g:#9DA8F5}:root[data-theme="dark"][data-sec="learnG"],:root[data-theme="dark"] #tabs [data-g="learnG"]{--g:#7CC79B}:root[data-theme="dark"][data-sec="invG"],:root[data-theme="dark"] #tabs [data-g="invG"]{--g:#E3B04B}:root[data-theme="dark"][data-sec="bookG"],:root[data-theme="dark"] #tabs [data-g="bookG"]{--g:#F08DB4}:root[data-theme="dark"][data-sec="myBooksG"],:root[data-theme="dark"] #tabs [data-g="myBooksG"]{--g:#74BDE6}:root[data-theme="dark"][data-sec="outG"],:root[data-theme="dark"] #tabs [data-g="outG"]{--g:#BDA0EA}
+:root[data-sec][data-sec][data-sec][data-sec][data-theme="dark"]{--rust:var(--g);--rust-ink:#1C1816;--rust-soft:color-mix(in srgb,var(--g) 20%,#1C1816);--rust-line:color-mix(in srgb,var(--g) 50%,#1C1816);--bg:color-mix(in srgb,var(--g) 11%,#171412);--surface-2:color-mix(in srgb,var(--g) 11%,#25201D);--line:color-mix(in srgb,var(--g) 18%,#25201D);--line-strong:color-mix(in srgb,var(--g) 32%,#25201D);--track:color-mix(in srgb,var(--g) 16%,#25201D);--band:color-mix(in srgb,var(--g) 42%,#120F0E);--band-ink:#FFF8F0;--band-muted:#BFB0A0}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .chips:has(>[data-wsub]){background:var(--surface-2)}:root:not([data-theme="light"]) .chips:has(>[data-wsub]) .chip:not([aria-pressed=true]){background:var(--surface)!important}:root:not([data-theme="light"]) .chips:has(>[data-tlp]){background:var(--surface-2)}:root:not([data-theme="light"]) .chips:has(>[data-tlp]) .chip:not([aria-pressed=true]){background:var(--surface)!important}}
+:root[data-theme="dark"] .chips:has(>[data-wsub]){background:var(--surface-2)}:root[data-theme="dark"] .chips:has(>[data-wsub]) .chip:not([aria-pressed=true]){background:var(--surface)!important}:root[data-theme="dark"] .chips:has(>[data-tlp]){background:var(--surface-2)}:root[data-theme="dark"] .chips:has(>[data-tlp]) .chip:not([aria-pressed=true]){background:var(--surface)!important}
+#tabs .tab.grp:not([aria-current="page"]){color:var(--g);border-color:color-mix(in srgb,var(--g) 45%,var(--surface));background:color-mix(in srgb,var(--g) 9%,var(--surface))}
+#tabs .tab.sub[aria-current="page"]{background:var(--rust-soft);border-color:var(--rust);color:var(--rust)}
+/* every chip row stays on the screen and wraps, no swiping (22 Dec 2026); very long lists show three rows and a "Show all" chip, see fitChips() */
+#tabs .maintabs,#tabs .subtabs{flex-wrap:wrap;overflow:visible}
+#tabs .tab .sm{display:none}
+@media(min-width:700px) and (max-width:899px){#tabs .maintabs{gap:4px}#tabs .maintabs .tab{padding:7px 9px;font-size:.88rem}}
+@media(max-width:399px){#tabs .maintabs{gap:4px}#tabs .maintabs .tab{padding:6px 5px;font-size:.8rem}#tabs .maintabs .tab.search{padding:6px 8px}}
+@media(max-width:520px){#tabs .tab.sub .sm{display:inline}#tabs .tab.sub .lg{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
+.chips{flex-wrap:wrap!important;overflow:visible!important}.chips>.chip{max-width:100%}.chips>.chipmore{border-style:dashed;color:var(--rust);font-weight:600}
+@media(min-width:900px){.chips.wsnav{flex-wrap:nowrap!important}}
+@media(max-width:560px){.chips{gap:5px}.chips>.chip{padding:5px 9px;font-size:.8rem;min-height:32px}}
 </style>
 <script id="three-apps">
 /* Links between the three apps: Studio Tracker (this page), Art by Anuprita and Rang Kosh. */
